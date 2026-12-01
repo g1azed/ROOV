@@ -13,6 +13,8 @@
 
 ## 시작하기
 
+Node.js 22가 필요합니다(최소 20.19 또는 22.12, Vite 8 요구사항). 이보다 낮은 버전에서는 rolldown 네이티브 바이너리가 설치되지 않아 빌드가 실패합니다. [Volta](https://volta.sh)를 쓰면 `package.json`에 고정된 22.23.2가 자동으로 선택됩니다.
+
 ```bash
 npm install
 npm run dev
