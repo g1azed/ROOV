@@ -1,0 +1,76 @@
+/* VOICE: 차분한 분양 갤러리, 모델하우스 안내 데스크 같은 말투
+   IDEA: 분양관 단지 모형 → 세대 모델하우스 투어
+   PICTURE: 화면 전체를 채우는 실시간 3D 단지, 입장하면 가구 배치된 세대 내부
+   COLOUR and TYPE: 하늘·콘크리트·흰 패널, 잉크색 글자, 코발트 포인트 / IBM Plex Sans KR
+   LAYOUT: 캔버스 풀스크린 + 왼쪽 플로팅 패널, 600px 이하에선 하단 시트 */
+:root{color-scheme:light dark;--bg:light-dark(#e9eef3,#0e1114);--panel:light-dark(rgba(255,255,255,.93),rgba(22,25,29,.93));--solid:light-dark(#fff,#2b3036);--ink:light-dark(#15181c,#eef0f2);--sub:light-dark(#5b626b,#9ca5af);--line:light-dark(#e1e4e8,#30353c);--acc:#1f5eff;--acc2:light-dark(#e9efff,#1a2448);--chip:light-dark(#f1f3f5,#22262c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#panel{position:fixed;left:16px;top:16px;bottom:16px;width:344px;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:20px;overflow:auto;box-shadow:0 18px 50px rgba(10,20,40,.18);display:flex;flex-direction:column;gap:8px;z-index:2}
+.brand{font-weight:700;font-size:24px;line-height:1.1;letter-spacing:-.01em;margin:0}
+.sub{color:var(--sub);font-size:13px;margin:2px 0 0}
+.lbl{font-size:13px;color:var(--sub);font-weight:500;margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--chip);border-radius:12px;padding:4px;gap:4px}
+.seg button{min-height:40px;border-radius:9px;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--solid);box-shadow:0 1px 3px rgba(0,0,0,.14);color:var(--acc)}
+.lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.lines button{min-height:54px;border:1px solid var(--line);border-radius:12px;text-align:left;padding:8px 12px;display:flex;flex-direction:column;justify-content:center}
+.lines button span{font-size:12px;color:var(--sub)}
+.lines button[aria-pressed=true]{border-color:var(--acc);background:var(--acc2)}
+.floors{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.floors button{min-height:40px;border-radius:9px;background:var(--chip);font-variant-numeric:tabular-nums;position:relative;font-size:14px}
+.floors button[aria-pressed=true]{background:var(--acc);color:#fff}
+.d{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.floors .d{position:absolute;top:5px;right:5px}
+.d.full{background:#16a3c7}.d.part{background:#93c6d6}.d.none{box-shadow:inset 0 0 0 1.5px var(--sub);opacity:.55}
+.floors button[aria-pressed=true] .d.none{box-shadow:inset 0 0 0 1.5px #fff}
+.legend{font-weight:400;font-size:12px;display:flex;gap:10px;align-items:center}
+.legend span{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:8px;background:var(--solid)}
+.card h2{margin:0 0 8px;font-size:24px;line-height:1.1}
+.card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;margin:0;font-size:14px}
+.card dt{color:var(--sub)}.card dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:3px;background:var(--chip);margin-top:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.primary{background:var(--acc);color:#fff;min-height:52px;border-radius:14px;font-weight:700;font-size:16px;margin-top:6px}
+.ghost{border:1px solid var(--line);min-height:44px;border-radius:12px;background:var(--solid)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:0 15px;border-radius:999px;background:var(--chip)}
+.chips button[aria-pressed=true]{background:var(--acc);color:#fff}
+.uTitle{font-size:24px;font-weight:700;line-height:1.1;margin:6px 0 0}
+.floorSw{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
+#fNow{font-weight:700;font-variant-numeric:tabular-nums;padding:0 6px}
+#plan{width:100%;height:auto;display:block;background:var(--chip);border-radius:14px}
+#plan .pr{fill:var(--solid);stroke:var(--sub);stroke-width:.07}
+#plan .pr.on{fill:var(--acc2);stroke:var(--acc)}
+#plan .po{fill:none;stroke:var(--ink);stroke-width:.16}
+#plan .pt{font-size:.36px;font-weight:700;fill:var(--ink);text-anchor:middle}
+#plan .pd{font-size:.27px;fill:var(--sub);text-anchor:middle}
+#plan .win{stroke:var(--acc);stroke-width:.2}
+#plan .door{stroke:var(--chip);stroke-width:.2}
+#plan .dot{fill:var(--sub);cursor:pointer}
+#plan .dot.on{fill:var(--acc)}
+#plan #cone{fill:var(--acc);opacity:.22}
+.room{font-size:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.room b{font-size:16px}
+.note{font-size:12px;color:var(--sub);margin:4px 0 0}
+#tip{position:fixed;left:0;top:0;pointer-events:none;background:#15181c;color:#fff;font-size:13px;padding:6px 10px;border-radius:8px;opacity:0;z-index:3;white-space:nowrap;transition:opacity .12s}
+#hint{position:fixed;right:76px;bottom:16px;background:var(--panel);border:1px solid var(--line);padding:8px 14px;border-radius:999px;font-size:13px;color:var(--sub);z-index:2}
+.zoom{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.zoom button{width:44px;height:44px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:20px;line-height:1}
+#fade{position:fixed;inset:0;background:#0b0d10;opacity:0;pointer-events:none;transition:opacity .35s;z-index:4}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:5;font-size:15px;color:var(--sub)}
+[hidden]{display:none!important}
+@media(max-width:700px){
+ #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:50vh;padding:16px;border-radius:16px}
+ #hint{left:12px;right:auto;top:12px;bottom:auto;font-size:12px}
+ .zoom{top:12px;bottom:auto;right:12px}
+ .brand{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){#fade{transition:none}}
+button:disabled{opacity:.45;cursor:default}
+#panel section{display:flex;flex-direction:column;gap:6px}

@@ -1,0 +1,74 @@
+# ROOV
+
+아파트 단지를 3D로 모델링하고, 동·라인·층을 골라 세대 안으로 들어가 창밖 조망·실내 크기·모델하우스식 인테리어를 체험하는 웹사이트. 포트폴리오용 개인 프로젝트.
+
+## 스택
+
+- Vite + React 19 + TypeScript (strict)
+- three.js r187 (React Three Fiber 아님. 3D는 명령형 엔진, React는 UI 담당)
+- 외부 3D 모델·이미지 없음: 지오메트리와 텍스처를 모두 코드로 생성
+- Node 22 필요 (package.json `volta` 필드로 22.23.2 고정). Vite 8·rolldown이 Node ^20.19 / >=22.12를 요구하고, 그보다 낮으면 npm이 rolldown 네이티브 바이너리(선택적 의존성)를 건너뛰어 빌드가 깨진다
+
+## 명령어
+
+```bash
+npm install
+npm run dev        # 개발 서버
+npm run typecheck  # tsc --noEmit
+npm run build      # 타입체크 + 프로덕션 빌드
+```
+
+## 구조
+
+```
+src/
+  main.tsx, App.tsx        # 엔진 생성/해제, 오버레이(툴팁·페이드·힌트·줌)
+  components/              # React UI. 엔진 상태(ViewState)를 받아 그리고, 조작은 engine 메서드 호출
+    Panel / ExteriorPanel / InteriorPanel / FloorPlan / Segmented
+  engine/                  # React를 모르는 순수 TS
+    Engine.ts              # 렌더러·카메라·루프·입력·전환. 공개 API: select, enter, exit, goSpot, changeFloor, setTod, zoom, scores
+    config.ts              # 단지 데이터(동 위치, 라인 타입, 치수)와 공용 타입
+    exterior.ts            # 단지 외관: 동·발코니 슬래브·도시·나무·차·강·산
+    analysis.ts            # 레이캐스트 조망 분석 (전면 개방도, 강 조망)
+    timeOfDay.ts           # 낮/노을/밤 조명 프리셋
+    textures.ts, canvas.ts # 절차적 캔버스 텍스처
+    geometry.ts            # rgeo(라운드 박스) 등 배치 헬퍼
+    materials.ts           # 재질 팩토리 (std는 환경맵 세기 일괄 조절용으로 등록됨)
+    interior/
+      layouts.ts           # 평면 타입별 방·벽·지점·조명·가구 배치 데이터
+      furniture.ts         # 벽(문틀·창틀 포함)과 가구 생성 함수
+      unit.ts              # 세대 하나를 조립 (buildUnit)
+      materials.ts         # 실내 공유 재질 (getMaterials 싱글턴)
+```
+
+## 데이터 흐름
+
+- Engine이 뷰 상태의 원본을 가진다. 바뀔 때마다 `onChange(state)`로 React에 알림 → App의 `view` state.
+- UI 조작은 항상 `engine.xxx()` 호출. React에서 three 객체를 직접 만지지 않는다.
+- 매 프레임 바뀌는 값(평면도 시야 부채꼴, 호버 툴팁)은 리렌더 없이 ref로 DOM을 직접 갱신 (`onLook`, `onHover`).
+- 전환 페이드는 엔진이 `fade(on)` 콜백(Promise)으로 요청.
+
+## 좌표·단위 규칙
+
+- 단위 m. 월드 +z = 남쪽. 모든 세대는 남향 (창이 +z).
+- 세대 로컬 좌표: 원점 = 세대 북서쪽 바닥 모서리, x = 동쪽, z = 남쪽, z = D(8.4)가 남측 창.
+- 가구 함수는 앞면이 +z를 보도록 만들고 `grp(parent, x, z, rotY)`로 회전·배치. 회전 +π/2 → 앞면이 +x.
+- 벽은 선 중심 기준 두께 0.12 → 벽 안쪽 면은 중심선에서 0.06. 외벽은 0.06 안쪽에 놓여 안쪽 면이 0.12. 벽에 붙는 가구는 이만큼 띄울 것.
+- `box/rb/cyl`의 y는 바닥 높이, x/z는 중심.
+
+## 렌더링 메모
+
+- three r155+ 물리 기반 조명 단위. 조명 세기는 `timeOfDay.ts`에서 조절.
+- ColorManagement 기본값 사용: hex 색은 sRGB로 적으면 자동 변환. 캔버스 텍스처는 `tex()`에서 SRGBColorSpace 지정.
+- 환경맵은 PMREM 대신 캔버스 그라디언트 CubeTexture (일부 GPU/헤드리스에서 PMREM이 검게 나오는 문제 회피).
+- 그림자: 실내에선 그림자 카메라를 세대 주변 ±9m로 좁히고, 자기 동 박스는 castShadow를 끈다 (`updateSun`).
+- 하늘 셰이더는 `tonemapping_fragment` / `colorspace_fragment`를 포함해야 안개색과 맞는다.
+- 시드 난수(`util.rnd`)로 단지·가구 배치가 항상 같게 생성됨. 생성 순서를 바꾸면 결과도 바뀐다.
+
+## 할 일 후보
+
+- 실제 GLB 가구 모델/텍스처 도입 (public/에 두고 GLTFLoader)
+- 저사양 기기 그림자 품질 자동 조절, 모바일 터치 핀치 줌
+- 낮 실내가 약간 푸르게 보임 → 환경맵 지면색/hemi 색 보정
+- 실제 단지 데이터로 교체 (config.ts의 DONGS·LINES, interior/layouts.ts)
+- 번들 분할 (three를 별도 청크로)
