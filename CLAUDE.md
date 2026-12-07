@@ -6,7 +6,7 @@
 
 - Vite + React 19 + TypeScript (strict)
 - three.js r187 (React Three Fiber 아님. 3D는 명령형 엔진, React는 UI 담당)
-- 외부 3D 모델·이미지 없음: 지오메트리와 텍스처를 모두 코드로 생성
+- 외부 3D 모델·이미지 없음: 지오메트리와 텍스처를 모두 코드로 생성 (GLB도 Blender 스크립트로 직접 만든 것만 `public/models/`에 둔다. 로더는 `engine/models.ts`, 실패하면 절차적 가구로 대체)
 - Node 22 필요 (package.json `volta` 필드로 22.23.2 고정). Vite 8·rolldown이 Node ^20.19 / >=22.12를 요구하고, 그보다 낮으면 npm이 rolldown 네이티브 바이너리(선택적 의존성)를 건너뛰어 빌드가 깨진다
 
 ## 명령어
@@ -40,6 +40,13 @@ src/
       unit.ts              # 세대 하나를 조립 (buildUnit)
       materials.ts         # 실내 공유 재질 (getMaterials 싱글턴)
 ```
+
+## 협업: Claude Code(개발자) + Codex(3D 에셋 디자이너)
+
+- Codex는 Blender Python으로 GLB를 만든다: `assets-src/<name>/build.py` → `public/models/<name>.glb`. 규격·경계는 `AGENTS.md`.
+- Claude Code는 브리프 작성 → Codex 실행 → 검수 → 엔진 통합을 맡는다. 절차는 `.claude/skills/codex-designer/SKILL.md`.
+- Codex 실행은 `scripts/codex.sh` (PATH에 없으면 ChatGPT 앱 번들 CLI 사용). 번들 CLI에는 `mcp-server`가 없어 MCP 대신 `codex exec`로 연결한다.
+- Codex가 `src/**`를 고치지 않게 한다. 코드 변경 요청은 Codex 결과 보고의 "개발자에게 요청"으로 받는다.
 
 ## 데이터 흐름
 

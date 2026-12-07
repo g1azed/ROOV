@@ -10,6 +10,7 @@ import { LAYOUTS } from './interior/layouts';
 import { getMaterials } from './interior/materials';
 import { buildUnit, disposeUnit, type UnitModel } from './interior/unit';
 import { stdMats } from './materials';
+import { loadModels } from './models';
 import { TOD } from './timeOfDay';
 import { clamp, ease } from './util';
 
@@ -74,6 +75,7 @@ export class Engine {
   private disposers: (() => void)[] = [];
 
   constructor(private canvas: HTMLCanvasElement, private cb: EngineCallbacks) {
+    loadModels(); // 실내 GLB를 단지 화면에 있는 동안 미리 받아 둔다
     const R = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
     R.setPixelRatio(Math.min(devicePixelRatio, 2));
     R.toneMapping = THREE.ACESFilmicToneMapping;
@@ -173,7 +175,7 @@ export class Engine {
       this.cam.position.lerpVectors(s, e, k);
       this.cam.lookAt(tmp.lerpVectors(l0, p, k));
     }, async () => {
-      await this.cb.fade(true);
+      await Promise.all([this.cb.fade(true), loadModels()]);
       this.state.mode = 'int';
       this.mountUnit();
       this.hl.visible = false;
