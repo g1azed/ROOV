@@ -23,13 +23,16 @@ npm run build      # 타입체크 + 프로덕션 빌드
 ```
 src/
   main.tsx, App.tsx        # 화면 전환: 지도(구역 선택) → 3D 단지 (ComplexView는 lazy, three는 별도 청크)
-  ComplexView.tsx          # 엔진 생성/해제, 오버레이(툴팁·페이드·힌트·줌)
+  ComplexView.tsx          # 가상 단지 화면: 엔진 생성/해제, 오버레이(툴팁·페이드·힌트·줌)
+  BuildingView.tsx         # 실제 건물(랜드마크 GLB) 화면: BuildingViewer + 패널
   data/regions.ts          # 구역(행정구역)·단지 데이터 타입과 로더. 경계는 public/data/regions/*.geojson
   components/              # React UI. 엔진 상태(ViewState)를 받아 그리고, 조작은 engine 메서드 호출
     RegionMap              # 첫 화면. Leaflet + OSM 타일로 구역 경계를 그리고 고른다
     Panel / ExteriorPanel / InteriorPanel / FloorPlan / Segmented
   engine/                  # React를 모르는 순수 TS
     Engine.ts              # 렌더러·카메라·루프·입력·전환. 공개 API: select, enter, exit, goSpot, changeFloor, setTod, zoom, scores
+    BuildingViewer.ts      # 단일 건물 GLB 궤도 뷰어 (크기에 맞춰 카메라·안개·그림자). 공개 API: setTod, setHighlight, zoom
+    sky.ts                 # 하늘 셰이더·캔버스 환경맵 (두 엔진 공용)
     config.ts              # 단지 데이터(동 위치, 라인 타입, 치수)와 공용 타입
     exterior.ts            # 단지 외관: 동·발코니 슬래브·도시·나무·차·강·산
     analysis.ts            # 레이캐스트 조망 분석 (전면 개방도, 강 조망)
@@ -55,7 +58,7 @@ src/
 
 - 지도: Leaflet(가볍고 래스터 타일+GeoJSON에 충분) + OpenStreetMap 타일. API 키 없음. OSM 타일 정책상 대량 트래픽엔 맞지 않으니 공개 배포 규모가 커지면 타일 제공처(브이월드 등, 키 필요)로 교체
 - 경계: OSM relation을 Nominatim으로 받아 단순화한 GeoJSON (ODbL). 파일의 `attribution`은 지도 출처 표기에 자동으로 붙는다. 출처를 바꿀 땐 같은 properties(`RegionProps`) 모양을 맞추면 된다
-- 지금은 송파구(11710) 하나, 단지는 가상 단지 `solmaru` 하나. 구 → 동 → 단지로 늘릴 때 `level`·`parent`·`complexes`를 쓴다
+- 지금은 송파구(11710) 하나. 단지는 `COMPLEXES`의 `kind`로 나뉜다: `estate`(가상 단지 `solmaru`, 기존 Engine) / `building`(실제 건물 GLB, 예: `signiel-seoul`). `location`이 있으면 지도에 점으로 표시된다. 구 → 동 → 단지로 늘릴 때 `level`·`parent`·`complexes`를 쓴다
 
 ## 데이터 흐름
 

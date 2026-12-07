@@ -21,21 +21,56 @@ export interface Region extends RegionProps {
   feature: GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon, RegionProps>;
 }
 
-export interface Complex {
+interface ComplexBase {
   id: string;
   name: string;
   /** 가상 단지 여부. 실제 단지로 바뀌면 false + 위치·세대 데이터가 붙는다 */
   virtual: boolean;
   summary: string;
+  /** 지도 표시 위치 [위도, 경도]. 없으면 지도에 표시하지 않는다 */
+  location?: [number, number];
 }
 
-/** 단지 목록. 지금은 엔진(config.ts)의 가상 단지 하나뿐 */
+/** 동·라인·층을 골라 세대에 들어가는 단지 (기존 3D 엔진, config.ts) */
+export interface ComplexEstate extends ComplexBase {
+  kind: 'estate';
+}
+
+/** 단일 건물 GLB를 돌려 보는 랜드마크 (BuildingViewer) */
+export interface ComplexBuilding extends ComplexBase {
+  kind: 'building';
+  /** public/models/<model>.glb */
+  model: string;
+  /** 건물 안에서 강조할 구간 (GLB 재질 이름) */
+  highlight?: { material: string; label: string };
+  facts: [string, string][];
+}
+
+export type Complex = ComplexEstate | ComplexBuilding;
+
+/** 단지 목록. 구역 GeoJSON의 complexes가 이 키를 가리킨다 */
 export const COMPLEXES: Record<string, Complex> = {
   solmaru: {
+    kind: 'estate',
     id: 'solmaru',
     name: '솔마루 리버파크',
     virtual: true,
     summary: '가상 단지 · 3개 동 · 지상 25층',
+  },
+  'signiel-seoul': {
+    kind: 'building',
+    id: 'signiel-seoul',
+    name: '시그니엘 서울',
+    virtual: false,
+    summary: '롯데월드타워 76–101층 · 단순화한 외관 모델',
+    location: [37.5126, 127.1026],
+    model: 'signiel-seoul',
+    highlight: { material: 'glass-signiel', label: '시그니엘 구간(76–101층) 강조' },
+    facts: [
+      ['건물', '롯데월드타워'],
+      ['규모', '지상 123층 · 약 555m'],
+      ['시그니엘', '76–101층 (호텔·레지던스)'],
+    ],
   },
 };
 

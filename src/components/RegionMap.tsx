@@ -20,6 +20,12 @@ const STYLE = {
   on: { color: '#1f5eff', weight: 3.5, fillColor: '#1f5eff', fillOpacity: 0.28 },
 } satisfies Record<string, L.PathOptions>;
 
+/** 패널을 피한 지도 여백. 넓은 화면은 왼쪽 패널, 700px 이하는 하단 시트(높이 50vh) */
+const fitPad = (): L.FitBoundsOptions =>
+  innerWidth > 700
+    ? { paddingTopLeft: [380, 40], paddingBottomRight: [40, 40] }
+    : { paddingTopLeft: [16, 16], paddingBottomRight: [16, innerHeight * 0.5 + 16] };
+
 export function RegionMap({ onEnter, initial = null }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const layersRef = useRef(new Map<string, L.Polygon>());
@@ -28,6 +34,8 @@ export function RegionMap({ onEnter, initial = null }: Props) {
   const [selected, setSelected] = useState<string | null>(initial);
   const [hovered, setHovered] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const enterRef = useRef(onEnter);
+  enterRef.current = onEnter;
 
   // 지도 생성/해제
   useEffect(() => {
@@ -64,8 +72,17 @@ export function RegionMap({ onEnter, initial = null }: Props) {
           layer.addTo(map);
           layers.set(r.id, layer);
           bounds.extend(layer.getBounds());
+          // 위치가 있는 단지는 지도에 점으로 표시. 누르면 바로 그 단지로 들어간다
+          for (const cid of r.complexes) {
+            const c = COMPLEXES[cid];
+            if (!c?.location) continue;
+            L.circleMarker(c.location, { pane: 'markerPane', radius: 8, color: '#fff', weight: 2.5, fillColor: '#1f5eff', fillOpacity: 1 })
+              .bindTooltip(c.name, { direction: 'top', offset: [0, -8], className: 'mapTip' })
+              .on('click', () => enterRef.current(r, cid))
+              .addTo(map);
+          }
         }
-        if (bounds.isValid()) map.fitBounds(bounds, { paddingTopLeft: [380, 40], paddingBottomRight: [40, 40] });
+        if (bounds.isValid()) map.fitBounds(bounds, fitPad());
         setRegions(regions);
       })
       .catch((e: unknown) => alive && setError(String(e)));
@@ -91,7 +108,7 @@ export function RegionMap({ onEnter, initial = null }: Props) {
   const focus = (r: Region) => {
     setSelected(r.id);
     const layer = layersRef.current.get(r.id);
-    if (layer) mapRef.current?.flyToBounds(layer.getBounds(), { paddingTopLeft: [380, 40], duration: 0.6 });
+    if (layer) mapRef.current?.flyToBounds(layer.getBounds(), { ...fitPad(), duration: 0.6 });
   };
 
   return (
@@ -132,7 +149,7 @@ export function RegionMap({ onEnter, initial = null }: Props) {
                   <h2>{c.name}</h2>
                   <p className="note" style={{ margin: 0 }}>{c.summary}</p>
                   <button className="primary" style={{ width: '100%', marginTop: 12 }} onClick={() => onEnter(region, cid)}>
-                    3D 단지 둘러보기
+                    {c.kind === 'building' ? '3D 건물 둘러보기' : '3D 단지 둘러보기'}
                   </button>
                 </div>
               );
@@ -143,7 +160,7 @@ export function RegionMap({ onEnter, initial = null }: Props) {
         )}
 
         <p className="note" style={{ marginTop: 'auto' }}>
-          지금은 송파구만 열려 있습니다. 단지는 가상 단지(예시 데이터)입니다.
+          지금은 송파구만 열려 있습니다. 솔마루 리버파크는 가상 단지(예시 데이터), 시그니엘 서울은 실제 건물을 단순화한 모델입니다.
         </p>
       </aside>
     </>
