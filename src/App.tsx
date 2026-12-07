@@ -1,78 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
-import { Engine } from './engine/Engine';
-import type { ViewState } from './engine/config';
-import { Panel } from './components/Panel';
-import { updateCone } from './components/FloorPlan';
+import { lazy, Suspense, useState } from 'react';
+import { RegionMap } from './components/RegionMap';
+import type { Region } from './data/regions';
+
+// three.js 엔진은 단지 화면에서만 필요하므로 별도 청크로 늦게 불러온다
+const ComplexView = lazy(() => import('./ComplexView'));
+
+type Screen = { kind: 'map' } | { kind: 'complex'; region: Region; complexId: string };
 
 export default function App() {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const fadeRef = useRef<HTMLDivElement>(null);
-  const tipRef = useRef<HTMLDivElement>(null);
-  const coneRef = useRef<SVGPathElement>(null);
-  const [engine, setEngine] = useState<Engine | null>(null);
-  const [view, setView] = useState<ViewState | null>(null);
-  const [ready, setReady] = useState(false);
+  const [screen, setScreen] = useState<Screen>({ kind: 'map' });
+  const [lastRegion, setLastRegion] = useState<string | null>(null);
 
-  // 엔진 생성/해제. 캔버스는 엔진마다 새로 만든다 (StrictMode 이중 마운트 대응)
-  useEffect(() => {
-    const canvas = document.createElement('canvas');
-    canvas.id = 'c';
-    canvas.setAttribute('aria-label', '아파트 단지 3D 화면');
-    hostRef.current!.appendChild(canvas);
-    const e = new Engine(canvas, {
-      onChange: setView,
-      onHover: (h) => {
-        const tip = tipRef.current!;
-        if (!h) {
-          tip.style.opacity = '0';
-          return;
-        }
-        tip.textContent = h.label;
-        tip.style.transform = `translate(${h.x + 14}px,${h.y + 14}px)`;
-        tip.style.opacity = '1';
-      },
-      onLook: (px, pz, yaw) => updateCone(coneRef.current, px, pz, yaw),
-      fade: (on) =>
-        new Promise((resolve) => {
-          fadeRef.current!.style.opacity = on ? '1' : '0';
-          setTimeout(resolve, 370);
-        }),
-      onReady: () => setReady(true),
-    });
-    setEngine(e);
-    setView({ ...e.state });
-    return () => {
-      e.dispose();
-      canvas.remove();
-      setEngine(null);
-    };
-  }, []);
-
-  // 실내에서 ← → 로 지점 이동
-  useEffect(() => {
-    if (!engine || view?.mode !== 'int') return;
-    const onKey = (ev: KeyboardEvent) => {
-      if ((ev.target as HTMLElement).closest('button')) return;
-      if (ev.key === 'ArrowRight') engine.goSpot(engine.state.spot + 1);
-      if (ev.key === 'ArrowLeft') engine.goSpot(engine.state.spot - 1);
-    };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, [engine, view?.mode]);
-
-  const ext = view?.mode !== 'int';
+  if (screen.kind === 'map') {
+    return (
+      <RegionMap
+        initial={lastRegion}
+        onEnter={(region, complexId) => {
+          setLastRegion(region.id);
+          setScreen({ kind: 'complex', region, complexId });
+        }}
+      />
+    );
+  }
+  // complexId는 지금 가상 단지 하나뿐이라 엔진에 넘기지 않는다. 실제 단지가 생기면 엔진 데이터 선택에 쓴다
   return (
-    <>
-      {!ready && <div id="loading">3D 단지를 불러오는 중…</div>}
-      <div ref={hostRef} />
-      {engine && view && <Panel engine={engine} view={view} coneRef={coneRef} />}
-      <div className="zoom">
-        <button aria-label="확대" onClick={() => engine?.zoom(0.85)}>+</button>
-        <button aria-label="축소" onClick={() => engine?.zoom(1.18)}>−</button>
-      </div>
-      <div id="hint">{ext ? '드래그로 회전 · 휠로 확대 · 건물 창을 눌러 세대 선택' : '드래그로 둘러보기 · 평면도의 점을 눌러 이동'}</div>
-      <div id="tip" ref={tipRef} />
-      <div id="fade" ref={fadeRef} />
-    </>
+    <Suspense fallback={<div id="loading">3D 단지를 불러오는 중…</div>}>
+      <ComplexView regionName={screen.region.name} onBack={() => setScreen({ kind: 'map' })} />
+    </Suspense>
   );
 }
