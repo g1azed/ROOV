@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CEIL, D, T } from '../config';
 import { box, cyl, grp, leg, mesh, rb, sph } from '../geometry';
 import { PI, clamp, rnd } from '../util';
+import { model } from '../models';
 import { getMaterials } from './materials';
 
 type G = THREE.Object3D;
@@ -74,6 +75,12 @@ export function curtains(g: G, a: number, b: number) {
 export function sofa(p: G, x: number, z: number, ry: number, len: number) {
   const m = M();
   const g = grp(p, x, z, ry);
+  // GLB(Codex 제작)가 있으면 그것을 쓰고, 없으면 아래 절차적 소파
+  const glb = model(len > 2.2 ? 'sofa-3seat' : 'sofa-2seat');
+  if (glb) {
+    g.add(glb);
+    return;
+  }
   corners.forEach(([a, b]) => leg(g, 0.1, m.walnut, a * (len / 2 - 0.12), b * 0.34));
   rb(g, len, 0.26, 0.9, 0.04, m.fab, 0, 0.1, 0);
   rb(g, len, 0.5, 0.22, 0.07, m.fab, 0, 0.3, -0.34);
