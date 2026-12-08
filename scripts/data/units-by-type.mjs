@@ -2,7 +2,8 @@
 // 건축물대장 전유공용면적(건축HUB)으로 단지의 전체 호 목록을 받아 전용면적별 세대수를 집계한다.
 // MVP 0단계: 호 → 타입 매핑의 기준 데이터. 결과는 사람이 검수한 뒤 타입을 확정한다 (docs/mvp-plan.md 3장 원칙 2).
 //
-// 사용: node scripts/data/units-by-type.mjs <complexId>
+// 사용: node scripts/data/units-by-type.mjs <complexId> [--all]
+//   기본은 주용도 '아파트'만 센다 (상가동 근린생활시설 제외). --all이면 전유부 전체.
 //   complexId는 data/complexes.json의 키. 서비스키는 .env의 DATA_GO_KR_KEY (data.go.kr 일반 인증키, Decoding 값).
 // 출력: data/raw/<complexId>/expos.json (원본 응답 행), data/raw/<complexId>/units.json (호 목록),
 //       표준출력에 타입(전용면적)별 세대수.
@@ -51,6 +52,7 @@ async function fetchPage(key, c, pageNo) {
 async function main() {
   loadEnv();
   const id = process.argv[2];
+  const all = process.argv.includes('--all');
   const complexes = JSON.parse(readFileSync(join(ROOT, 'data/complexes.json'), 'utf8'));
   const c = complexes[id];
   if (!c) throw new Error(`data/complexes.json에 '${id}'가 없습니다. 있는 것: ${Object.keys(complexes).join(', ')}`);
@@ -71,8 +73,9 @@ async function main() {
   const units = new Map();
   for (const r of rows) {
     if (String(r.exposPubuseGbCd) !== '1') continue;
+    if (!all && r.mainPurpsCdNm !== '아파트') continue;
     const k = `${r.dongNm}|${r.hoNm}`;
-    const u = units.get(k) ?? { dong: String(r.dongNm ?? '').trim(), ho: String(r.hoNm ?? '').trim(), floor: Number(r.flrNo), area: 0, purpose: r.mainPurpsCdNm };
+    const u = units.get(k) ?? { dong: String(r.dongNm ?? '').trim(), ho: String(r.hoNm ?? '').trim(), floor: String(r.flrGbCd) === '10' ? -Number(r.flrNo) : Number(r.flrNo), area: 0, purpose: r.mainPurpsCdNm };
     u.area += Number(r.area);
     units.set(k, u);
   }
@@ -89,7 +92,8 @@ async function main() {
   const byArea = new Map();
   for (const u of list) byArea.set(u.area, (byArea.get(u.area) ?? 0) + 1);
   const dongs = new Set(list.map((u) => u.dong));
-  console.log(`\n${c.name}: 동 ${dongs.size}개, 호 ${list.length}개 (기대 ${c.expectedUnits ?? '?'})`);
+  console.log(`\n대장 건물명: ${rows[0]?.bldNm ?? '?'} (${rows[0]?.newPlatPlc ?? ''})`);
+  console.log(`${c.name}${all ? '' : ' [아파트만]'}: 동 ${dongs.size}개, 호 ${list.length}개 (기대 ${c.expectedUnits ?? '?'})`);
   console.log('전용면적(㎡)\t세대수\t비율');
   for (const [area, n] of [...byArea].sort((a, b) => a[0] - b[0])) {
     console.log(`${area.toFixed(2)}\t\t${n}\t${((n / list.length) * 100).toFixed(1)}%`);
