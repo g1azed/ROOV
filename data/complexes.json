@@ -18,7 +18,8 @@
           "1710동",
           "1711동"
         ],
-        "planName": null
+        "planName": "84A",
+        "pamphletPdfPage": 13
       },
       {
         "area": 75.91,
@@ -34,7 +35,8 @@
           "1717동",
           "1718동"
         ],
-        "planName": null
+        "planName": "75A",
+        "pamphletPdfPage": 9
       },
       {
         "area": 66.83,
@@ -46,17 +48,19 @@
           "1712동",
           "1713동"
         ],
-        "planName": null
+        "planName": "66A",
+        "pamphletPdfPage": 7
       }
     ]
   },
   "wirye-a1-12": {
     "name": "위례 A1-12블록 (위례포레샤인15단지)",
     "sigunguCd": "11710",
-    "bjdongCd": "",
+    "bjdongCd": "11300",
     "platGbCd": "0",
-    "bun": "",
+    "bun": "606",
     "ji": "0",
-    "expectedUnits": 394
+    "expectedUnits": 394,
+    "_note": "송파구 거여동 606 (팸플릿 개요)"
   }
 }
