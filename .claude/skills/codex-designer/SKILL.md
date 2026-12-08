@@ -44,3 +44,16 @@ scripts/codex.sh exec -C "$PWD" -s workspace-write --skip-git-repo-check \
 - 로더·캐시·배치 코드는 Claude Code가 `src/engine/`에 작성한다. 절차적 가구 함수는 GLB 로드 실패 시의 대체로 남긴다.
 - 통합 후 `npm run typecheck`, 브라우저로 실제 화면 확인.
 - 사용자에게: 만든 에셋, 미리보기, 통합 여부, 남은 문제를 보고한다. 커밋은 사용자가 원할 때만.
+
+## 바로 실행 모드 (위 절차보다 우선)
+
+사용자가 **"[오브젝트] GLB 만들어줘"** 형태로 말하면(예: "암체어 GLB 만들어줘", "4인 식탁 GLB 만들어줘") 되묻지 말고 곧바로 진행한다.
+
+1. 이름·치수·스타일은 스스로 정한다: 이름은 kebab-case 영어, 치수는 `layouts.ts` 배치값이 있으면 그것, 없으면 한국 아파트 표준 치수. 정한 값은 사용자에게 한 줄로만 알린다.
+2. 브리프를 스크래치패드에 쓰고, **확인을 받지 않고** 백그라운드로 실행한다. 브리프는 셸 치환 대신 stdin(`-`)으로 넘긴다:
+   ```bash
+   scripts/codex.sh exec -C "$PWD" -s workspace-write --skip-git-repo-check -o "<scratchpad>/codex-<name>.md" - < "<scratchpad>/brief-<name>.md"
+   ```
+3. 끝나면 3장 검수까지 자동으로 하고 결과(미리보기·치수·문제)를 보고한다.
+4. 4장 엔진 통합과 커밋은 하지 않는다. 사용자가 원하면 그때 한다.
+5. 그래도 멈추고 물어야 하는 경우: 샌드박스 해제(`--dangerously-bypass-approvals-and-sandbox`)가 필요할 때, Codex 한도 소진·로그인 만료, 같은 이름의 GLB가 이미 있어 덮어쓰게 될 때.
