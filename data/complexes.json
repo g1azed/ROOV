@@ -1,0 +1,21 @@
+{
+  "wirye-a1-5": {
+    "name": "위례 A1-5블록 (위례포레샤인17단지)",
+    "sigunguCd": "11710",
+    "bjdongCd": "",
+    "platGbCd": "0",
+    "bun": "",
+    "ji": "0",
+    "expectedUnits": 1282,
+    "_note": "법정동은 거여동으로 보도됨(계획서는 장지동). bjdongCd·bun·ji는 입주자모집공고나 건축물대장으로 확인 후 채운다"
+  },
+  "wirye-a1-12": {
+    "name": "위례 A1-12블록 (위례포레샤인15단지)",
+    "sigunguCd": "11710",
+    "bjdongCd": "",
+    "platGbCd": "0",
+    "bun": "",
+    "ji": "0",
+    "expectedUnits": 394
+  }
+}

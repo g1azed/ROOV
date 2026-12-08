@@ -10,3 +10,10 @@ dist
 
 # 로컬 미리보기 설정 (PC별 절대경로 포함)
 .claude/launch.json
+
+# 원본 평면도(SH 공고·팸플릿). 저장소가 공개라 절대 커밋하지 않는다 (docs/mvp-plan.md 6장)
+asset-pipeline/input/
+# 평면도 기반 산출물 (이용 조건 확인 전)
+asset-pipeline/private/
+# 공공 API 원본 응답 (재생성 가능)
+data/raw/

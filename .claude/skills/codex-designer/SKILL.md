@@ -5,8 +5,8 @@ description: 3D 에셋(가구·소품·건물 부품 GLB) 제작을 Codex(디자
 
 # Codex 디자이너에게 3D 에셋 맡기기
 
-역할: **Codex = 3D 에셋 디자이너** (Blender Python → `public/models/*.glb`), **Claude Code = 개발자** (엔진 통합·코드).
-Codex의 작업 규칙과 에셋 규격은 저장소 루트 `AGENTS.md`에 있다. Codex는 실행될 때 그 파일을 스스로 읽는다.
+역할: **Codex = 3D 에셋 디자이너** (Blender Python → `public/models/{props,units,site}/*.glb`), **Claude Code = 개발자** (엔진 통합·코드).
+Codex의 작업 규칙은 `AGENTS.md`, 에셋 규격은 `asset-spec.md`에 있다. Codex는 실행될 때 그 파일을 스스로 읽는다.
 
 ## 1. 브리프 작성
 

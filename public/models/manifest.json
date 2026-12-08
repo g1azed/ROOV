@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "units": "m",
+  "models": [
+    {
+      "id": "sofa-3seat",
+      "type": "prop",
+      "name": "3인용 소파",
+      "src": "models/props/sofa-3seat.glb",
+      "stats": { "triangles": 12760, "bytes": 201064 },
+      "updatedAt": "2026-12-07"
+    },
+    {
+      "id": "sofa-2seat",
+      "type": "prop",
+      "name": "2인용 소파",
+      "src": "models/props/sofa-2seat.glb",
+      "stats": { "triangles": 11096, "bytes": 179904 },
+      "updatedAt": "2026-12-07"
+    }
+  ]
+}

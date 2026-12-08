@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 
 SOURCE = Path(__file__).resolve().parent
-OUTPUT = SOURCE.parents[1] / "public/models"
+OUTPUT = SOURCE.parents[1] / "public/models/props"
 VARIANTS = [(2.50, 3), (2.10, 2)]
 
 

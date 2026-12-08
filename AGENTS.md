@@ -5,11 +5,21 @@
 
 ## 역할 경계
 
-- Codex가 쓰는 곳: `assets-src/**`, `public/models/**` 뿐이다.
-- `src/**`, `package.json`, 설정 파일, `CLAUDE.md`, `AGENTS.md`는 수정하지 않는다. 엔진에 로더를 붙이거나 배치하는 일은 Claude Code가 한다.
+- Codex가 쓰는 곳: `assets-src/**`, `public/models/**`, `asset-pipeline/**` 뿐이다.
+- `src/**`, `package.json`, 설정 파일, `CLAUDE.md`, `AGENTS.md`, `asset-spec.md`는 수정하지 않는다. 엔진에 로더를 붙이거나 배치하는 일은 Claude Code가 한다.
   코드 쪽 변경이 필요하면 결과 보고의 "개발자에게 요청" 항목에 적는다.
 - 커밋·푸시하지 않는다. 작업 결과는 파일로 남기고 보고만 한다.
-- 외부에서 내려받은 모델·텍스처를 쓰지 않는다. 형상과 재질은 Blender Python으로 절차적으로 만든다.
+- 형상과 재질은 Blender Python으로 절차적으로 만드는 것이 기본이다. 외부 모델·텍스처는 CC0 또는 웹 배포가 허용된 라이선스만 쓰고,
+  출처·라이선스를 `asset-pipeline/LICENSES.md`에 기록한다. 출처를 모르는 파일은 쓰지 않는다.
+
+## 공개 저장소 주의 (평면도)
+
+이 저장소는 GitHub 공개 저장소다. 커밋되거나 `public/`에 놓인 파일은 곧 배포된 것으로 본다.
+
+- 원본 평면도(이미지·PDF)는 `asset-pipeline/input/<단지>/`에만 둔다 (gitignore됨).
+- 실제 평면도로 만든 세대 GLB·미리보기·평면 JSON은 평면도 이용 조건이 확인되기 전까지
+  `asset-pipeline/private/<단지>/`에만 출력한다 (gitignore됨). `public/models/units/`와 `manifest.json`에 넣지 않는다.
+- 이용 조건 확인 후 사용자가 허락하면 Claude Code가 `public/models/units/`로 옮기고 manifest에 등록한다.
 
 ## 제작 파이프라인 (Blender → GLB)
 
@@ -18,7 +28,7 @@
   - `build.py` : 빈 씬에서 시작해 모델을 만들고 GLB로 내보내는 스크립트. 다시 실행하면 항상 같은 결과가 나와야 한다 (난수는 시드 고정).
   - `README.md` : 치수(m), 원점, 재질 목록, 삼각형 수, 변형 파라미터, 미리보기 설명
   - `preview.png` : 정면 3/4 시점 렌더 (1024px 이하). Codex 샌드박스에선 Eevee가 Metal GPU를 못 열므로 Cycles CPU(샘플 64 정도)로 렌더한다
-- 출력: `public/models/<name>.glb`
+- 출력: `public/models/props/<name>.glb` (세대는 `units/`, 단지는 `site/` — `asset-spec.md` 2장)
 - 빌드 명령:
   ```bash
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P assets-src/<name>/build.py
@@ -27,17 +37,14 @@
 
 ## 에셋 규격 (three.js 쪽과의 계약)
 
-- 단위 m, 실제 치수대로. Blender 단위 설정 Metric, scale 1.0, 변환(transform) 적용 후 내보낸다.
-- 위쪽: Blender +Z → glTF +Y (exporter 기본 `export_yup=True`).
-- **앞면: Blender −Y 쪽** (Blender Front 뷰에서 보이는 면) → three.js에서 +Z. 엔진의 가구 규칙(앞면 +z)과 같다.
-- **원점: 바닥 접지면의 가운데** (x·y 중심, z=0이 바닥). 엔진이 `grp(parent, x, z, rotY)`로 바로 놓을 수 있어야 한다.
-- 재질: Principled BSDF만 (glTF metallic-roughness로 그대로 나가는 것). 재질 이름은 역할로 (`fabric`, `wood`, `metal`, `glass`).
-  유리는 Alpha Blend + 낮은 roughness. 발광체는 Emission 사용.
-- 텍스처: 필요하면 절차적으로 굽고(bake) PNG 1024px 이하, GLB에 임베드. 색 텍스처는 sRGB, 나머지는 Non-Color.
-- 폴리곤 예산(삼각형): 소품 ≤ 3k, 일반 가구 ≤ 15k, 큰 가구·주방 ≤ 40k. 보이지 않는 면은 지운다.
-- 노멀: 둥근 모서리는 Bevel + Shade Auto Smooth, 뒤집힌 노멀 없을 것.
-- 압축(Draco·Meshopt) 쓰지 않는다 (로더 설정이 아직 없음).
-- 한 GLB에 루트 오브젝트 하나 (`<name>`), 그 아래 부품. 카메라·조명은 내보내지 않는다.
+규격의 원본은 **`asset-spec.md`** 다. 좌표·원점·앞면, 경로, 노드 이름, 재질·텍스처, 성능 한도(삼각형·크기),
+압축, 평면도 스키마, manifest를 제작 전에 반드시 읽고 따른다. 요약:
+
+- 단위 m, Y-up. 가구·소품 원점 = 바닥 접지면 가운데, 앞면 = Blender −Y (→ three.js +Z).
+- 세대 원점 = 세대 북서쪽 바닥 모서리, 주 창 = +Z (실제 향은 엔진이 동 방위각으로 회전).
+- 소품은 압축하지 않고 텍스처 PNG 1024px 이하 임베드. 세대는 Meshopt 압축 + 라이트맵(UV2) — `asset-spec.md` 4·5장.
+- 출력 후 `gltf-validator` 오류 0건 확인.
+- 출력 후 `public/models/manifest.json` 항목을 추가·갱신한다.
 
 ## 결과 보고 형식
 
@@ -45,7 +52,7 @@
 
 ```
 ## 결과
-- 에셋: <name> — public/models/<name>.glb (<KB>, 삼각형 <n>)
+- 에셋: <name> — public/models/props/<name>.glb (<KB>, 삼각형 <n>)
 - 치수: 폭 x 높이 x 깊이 (m)
 - 원점/앞면 확인: 예/아니오
 - 미리보기: assets-src/<name>/preview.png
@@ -59,5 +66,5 @@
 
 사용자가 이 프로젝트에서 **"[오브젝트] GLB 만들어줘"** 라고만 말해도 되묻지 말고 바로 제작한다.
 이름(kebab-case)·치수(한국 아파트 표준, `src/engine/interior/layouts.ts`에 배치값이 있으면 그 값)·스타일(모델하우스풍)을 스스로 정하고,
-위 파이프라인과 규격대로 `assets-src/<name>/`와 `public/models/<name>.glb`를 만든 뒤 결과 보고 형식으로 보고한다.
+위 파이프라인과 규격대로 `assets-src/<name>/`와 `public/models/props/<name>.glb`를 만든 뒤 결과 보고 형식으로 보고한다.
 같은 이름의 GLB가 이미 있으면 덮어쓰지 말고 새 이름(`-v2` 등)으로 만든다.

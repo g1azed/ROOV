@@ -1,12 +1,19 @@
 # ROOV
 
-아파트 단지를 3D로 모델링하고, 동·라인·층을 골라 세대 안으로 들어가 창밖 조망·실내 크기·모델하우스식 인테리어를 체험하는 웹사이트. 포트폴리오용 개인 프로젝트.
+아파트 단지를 3D로 모델링하고, 동·라인·층을 골라 세대 안으로 들어가 창밖 조망·실내 크기·모델하우스식 인테리어를 체험하는 웹사이트.
+지금 코드는 가상 단지로 동작하고, MVP는 실제 단지(위례 A1-5블록)의 **가상 임장**으로 옮겨 가는 중이다 (아래 MVP 계획). 상업적 이용 없음.
+
+## MVP 계획
+
+@docs/mvp-plan.md
 
 ## 스택
 
 - Vite + React 19 + TypeScript (strict)
 - three.js r187 (React Three Fiber 아님. 3D는 명령형 엔진, React는 UI 담당)
-- 외부 3D 모델·이미지 없음: 지오메트리와 텍스처를 모두 코드로 생성 (GLB도 Blender 스크립트로 직접 만든 것만 `public/models/`에 둔다. 로더는 `engine/models.ts`, 실패하면 절차적 가구로 대체)
+- 지오메트리·텍스처는 코드(절차적)나 Blender 스크립트로 만드는 것이 기본. 외부 에셋은 CC0 등 웹 배포 허용 라이선스만, 출처는 `asset-pipeline/LICENSES.md`. GLB는 `public/models/`에 두고 `manifest.json`에 등록, 로더는 `engine/models.ts`(실패하면 절차적 가구로 대체)
+- 실데이터(공공 API) 수집: `scripts/data/*.mjs` (Node 22 내장 fetch, 키는 `.env`). 백엔드·DB 형태는 **1단계 시작 전에 결정** (후보: 정적 JSON 일 배치 / 서버리스 / DB)
+- **저장소는 GitHub 공개.** 커밋 = 배포로 본다. 원본 평면도와 평면도 기반 산출물은 gitignore된 `asset-pipeline/input/`, `asset-pipeline/private/`에만
 - Node 22 필요 (package.json `volta` 필드로 22.23.2 고정). Vite 8·rolldown이 Node ^20.19 / >=22.12를 요구하고, 그보다 낮으면 npm이 rolldown 네이티브 바이너리(선택적 의존성)를 건너뛰어 빌드가 깨진다
 
 ## 명령어
@@ -43,7 +50,7 @@ src/
 
 ## 협업: Claude Code(개발자) + Codex(3D 에셋 디자이너)
 
-- Codex는 Blender Python으로 GLB를 만든다: `assets-src/<name>/build.py` → `public/models/<name>.glb`. 규격·경계는 `AGENTS.md`.
+- Codex는 Blender Python으로 GLB를 만든다: `assets-src/<name>/build.py` → `public/models/{props,units,site}/<name>.glb`. 에셋 규격은 `asset-spec.md`(공통 계약, 변경은 사용자 승인 후), 역할 경계·파이프라인은 `AGENTS.md`.
 - Claude Code는 브리프 작성 → Codex 실행 → 검수 → 엔진 통합을 맡는다. 절차는 `.claude/skills/codex-designer/SKILL.md`.
 - Codex 실행은 `scripts/codex.sh` (PATH에 없으면 ChatGPT 앱 번들 CLI 사용). 번들 CLI에는 `mcp-server`가 없어 MCP 대신 `codex exec`로 연결한다.
 - Codex가 `src/**`를 고치지 않게 한다. 코드 변경 요청은 Codex 결과 보고의 "개발자에게 요청"으로 받는다.
@@ -57,7 +64,7 @@ src/
 
 ## 좌표·단위 규칙
 
-- 단위 m. 월드 +z = 남쪽. 모든 세대는 남향 (창이 +z).
+- 단위 m. 월드 +z = 남쪽. 가상 단지의 세대는 모두 남향 (창이 +z). 실제 단지는 세대 로컬에선 주 창 = +z로 두고 동 방위각만큼 돌려 배치 (`asset-spec.md` 1장)
 - 세대 로컬 좌표: 원점 = 세대 북서쪽 바닥 모서리, x = 동쪽, z = 남쪽, z = D(8.4)가 남측 창.
 - 가구 함수는 앞면이 +z를 보도록 만들고 `grp(parent, x, z, rotY)`로 회전·배치. 회전 +π/2 → 앞면이 +x.
 - 벽은 선 중심 기준 두께 0.12 → 벽 안쪽 면은 중심선에서 0.06. 외벽은 0.06 안쪽에 놓여 안쪽 면이 0.12. 벽에 붙는 가구는 이만큼 띄울 것.
@@ -77,7 +84,8 @@ src/
 - 실제 GLB 가구 모델/텍스처 도입 (public/에 두고 GLTFLoader)
 - 저사양 기기 그림자 품질 자동 조절, 모바일 터치 핀치 줌
 - 낮 실내가 약간 푸르게 보임 → 환경맵 지면색/hemi 색 보정
-- 장기 방향: 가상 단지 대신 실제 매물로 구성. 지도 API로 실제 단지 위치를, 실제 건물 도면으로 세대를 만들어 "실제 집을 둘러보는" 경험으로 (아직 착수 전)
+- 실제 단지로 전환 (`docs/mvp-plan.md`로 착수)
   - 교체 대상: config.ts의 DONGS·LINES, interior/layouts.ts. 지금 코드를 고칠 때도 이 데이터를 외부 데이터로 바꾸기 쉬운 형태로 유지
   - 착수 전 확인: 위치·주변 건물(카카오·네이버 지도, 브이월드 3D 건물), 세대 정보(공공데이터포털 실거래가·건축물대장). 부동산 포털 매물은 공개 API가 없고 크롤링은 약관 위반, 평면도도 공개 API 없음·저작권 주의
 - 번들 분할 (three를 별도 청크로)
+- MeshoptDecoder·KTX2Loader 붙이기 (manifest 로딩과 소파 `props/` 이동은 완료). 세대 GLB 라이트맵(UV2) 적용
