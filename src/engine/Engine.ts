@@ -3,10 +3,11 @@ import { computeScores } from './analysis';
 import { cvs } from './canvas';
 import {
   BW, D, DONGS, EYE, FH, FL, LINES, LX, TY,
-  type TodKey, type UnitType, type ViewScore, type ViewState, unitNo,
+  type PlanView, type TodKey, type UnitType, type ViewScore, type ViewState, unitNo,
 } from './config';
 import { buildExterior, makeHighlight, type Exterior } from './exterior';
-import { LAYOUTS } from './interior/layouts';
+import { LAYOUTS, type Spot } from './interior/layouts';
+import { buildPlanUnit, planSpots, type PlanJSON } from './interior/plan';
 import { getMaterials } from './interior/materials';
 import { buildUnit, disposeUnit, type UnitModel } from './interior/unit';
 import { stdMats } from './materials';
@@ -47,7 +48,9 @@ void main(){float h=clamp(p.y*1.7+.06,0.,1.);gl_FragColor=vec4(mix(bot,top,pow(h
 }`;
 
 export class Engine {
-  readonly state: ViewState = { dong: 1, line: 0, floor: 18, mode: 'ext', tod: 'day', spot: 2, busy: false };
+  readonly state: ViewState = { dong: 1, line: 0, floor: 18, mode: 'ext', tod: 'day', spot: 2, busy: false, plan: null };
+  /** 실제 평면 세대를 띄우는 자리: 가상 단지 동쪽 빈터. 창밖은 가상 풍경 (근사 풍경은 3단계) */
+  static readonly PLAN_SITE = new THREE.Vector3(70, 0, 40);
 
   private R: THREE.WebGLRenderer;
   private S = new THREE.Scene();
@@ -60,6 +63,7 @@ export class Engine {
   private hl = makeHighlight(0x1f5eff, 0.6);
   private hv = makeHighlight(0xffffff, 0.45);
   private unit: UnitModel | null = null;
+  private planSpots: Spot[] | null = null;
   private scoreCache = new Map<string, ViewScore[]>();
 
   private orb = { th: 0.62, ph: 0.34, r: 250 };
@@ -189,6 +193,31 @@ export class Engine {
     });
   }
 
+  /** 실제 단지 세대: 평면 JSON으로 빈 세대를 만들어 바로 들어간다 */
+  async enterPlan(plan: PlanJSON, view: Omit<PlanView, 'id' | 'name'>, floor: number) {
+    if (this.state.mode !== 'ext' || this.state.busy) return;
+    this.setBusy(true);
+    this.hv.visible = false;
+    this.cb.onHover(null);
+    await this.cb.fade(true);
+    if (this.unit) disposeUnit(this.unit);
+    this.unit = buildPlanUnit(plan);
+    this.planSpots = planSpots(plan);
+    this.state.plan = { id: plan.id, name: plan.name, ...view };
+    this.state.floor = clamp(floor, 1, view.maxFloor);
+    this.unit.group.position.copy(this.planOrigin());
+    this.S.add(this.unit.group);
+    this.state.mode = 'int';
+    this.applyTod();
+    this.hl.visible = false;
+    this.state.spot = Math.max(0, this.planSpots.findIndex((x) => x.n === '거실'));
+    this.goSpot(this.state.spot, true);
+    this.cam.fov = 68;
+    this.cam.updateProjectionMatrix();
+    await this.cb.fade(false);
+    this.setBusy(false);
+  }
+
   async exit() {
     if (this.state.busy) return;
     this.setBusy(true);
@@ -196,6 +225,8 @@ export class Engine {
     this.state.mode = 'ext';
     if (this.unit) disposeUnit(this.unit);
     this.unit = null;
+    this.planSpots = null;
+    this.state.plan = null;
     this.cam.fov = 45;
     this.cam.updateProjectionMatrix();
     this.aimOrbit();
@@ -210,7 +241,7 @@ export class Engine {
   /** 실내 지점 이동 */
   goSpot(i: number, instant = false) {
     if (!this.unit) return;
-    const spots = LAYOUTS[this.unitType].spots;
+    const spots = this.spots;
     this.state.spot = (i + spots.length) % spots.length;
     const s = spots[this.state.spot];
     const o = this.unit.group.position;
@@ -234,15 +265,15 @@ export class Engine {
 
   /** 같은 라인에서 층만 바꿔 창밖 뷰 비교 */
   async changeFloor(dir: number) {
-    const nf = clamp(this.state.floor + dir, 1, FL);
+    const nf = clamp(this.state.floor + dir, 1, this.state.plan?.maxFloor ?? FL);
     if (nf === this.state.floor || this.state.busy || !this.unit) return;
     this.setBusy(true);
     await this.cb.fade(true);
     this.state.floor = nf;
-    const o = this.unitOrigin();
+    const o = this.state.plan ? this.planOrigin() : this.unitOrigin();
     this.look.y += o.y - this.unit.group.position.y;
     this.unit.group.position.copy(o);
-    this.placeHighlight(this.hl, this.state.dong, this.state.line, nf);
+    if (!this.state.plan) this.placeHighlight(this.hl, this.state.dong, this.state.line, nf);
     this.emit();
     await this.cb.fade(false);
     this.setBusy(false);
@@ -266,6 +297,15 @@ export class Engine {
   private setBusy(b: boolean) {
     this.state.busy = b;
     this.emit();
+  }
+
+  /** 지금 세대의 지점 목록 (실제 평면이면 평면에서 만든 지점) */
+  get spots(): Spot[] {
+    return this.planSpots ?? LAYOUTS[this.unitType].spots;
+  }
+
+  private planOrigin() {
+    return Engine.PLAN_SITE.clone().setY((this.state.floor - 1) * FH);
   }
 
   private unitOrigin(dong = this.state.dong, line = this.state.line, floor = this.state.floor) {
@@ -345,7 +385,7 @@ export class Engine {
     const inside = this.state.mode === 'int' && this.unit;
     const dir = new THREE.Vector3(...p.sunPos).normalize();
     const c = inside
-      ? this.unit!.group.position.clone().add(new THREE.Vector3(TY[this.unitType].W / 2, 1, D / 2))
+      ? this.unit!.group.position.clone().add(new THREE.Vector3(this.unit!.size[0] / 2, 1, this.unit!.size[1] / 2))
       : new THREE.Vector3(this.orbT.x, 0, this.orbT.z);
     const e = inside ? 9 : 170;
     const far = inside ? 90 : 700;
@@ -357,7 +397,7 @@ export class Engine {
       sc.updateProjectionMatrix();
     }
     // 실내에 있을 땐 자기 동 박스가 햇빛을 막지 않도록
-    this.ext.buildings.forEach((b, i) => (b.castShadow = !(inside && i === this.state.dong)));
+    this.ext.buildings.forEach((b, i) => (b.castShadow = !(inside && !this.state.plan && i === this.state.dong)));
   }
 
   private tween(ms: number, fn: (k: number) => void, done?: () => void) {

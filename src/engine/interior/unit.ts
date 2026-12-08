@@ -12,6 +12,8 @@ import { getMaterials } from './materials';
 export interface UnitModel {
   group: THREE.Group;
   lights: THREE.PointLight[];
+  /** 세대 바운딩 크기 [x, z] (m) */
+  size: [number, number];
 }
 
 let floorC: HTMLCanvasElement | null = null;
@@ -71,13 +73,13 @@ export function buildUnit(t: UnitType): UnitModel {
       o.castShadow = !noShadow.has(o.material as THREE.Material);
     }
   });
-  return { group: g, lights };
+  return { group: g, lights, size: [W, D] };
 }
 
 /** 세대 그룹 해제 (공유 지오메트리·재질은 남긴다) */
 export function disposeUnit(u: UnitModel) {
   u.group.removeFromParent();
   u.group.traverse((o) => {
-    if (o instanceof THREE.Mesh && o.geometry.type === 'PlaneGeometry') o.geometry.dispose();
+    if (o instanceof THREE.Mesh && (o.geometry.type === 'PlaneGeometry' || o.geometry.type === 'ShapeGeometry')) o.geometry.dispose();
   });
 }

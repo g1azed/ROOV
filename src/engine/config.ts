@@ -49,6 +49,16 @@ export interface ViewState {
   tod: TodKey;
   spot: number;
   busy: boolean;
+  /** 실제 평면으로 들어가 있을 때 (없으면 가상 단지 세대) */
+  plan: PlanView | null;
+}
+
+export interface PlanView {
+  id: string;
+  name: string;
+  /** 화면 제목 (예: 1705동 1202호) */
+  label: string;
+  maxFloor: number;
 }
 
 export interface ViewScore {
