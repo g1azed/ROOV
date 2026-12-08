@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { computeScores } from './analysis';
-import { cvs } from './canvas';
 import {
   BW, D, DONGS, EYE, FH, FL, LINES, LX, TY,
   type TodKey, type UnitType, type ViewScore, type ViewState, unitNo,
@@ -10,6 +9,7 @@ import { LAYOUTS } from './interior/layouts';
 import { getMaterials } from './interior/materials';
 import { buildUnit, disposeUnit, type UnitModel } from './interior/unit';
 import { stdMats } from './materials';
+import { envCube, makeSky, type SkyUniforms } from './sky';
 import { loadModels } from './models';
 import { TOD } from './timeOfDay';
 import { clamp, ease } from './util';
@@ -39,13 +39,6 @@ interface Tween {
   done?: () => void;
 }
 
-const SKY_VERT = 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
-const SKY_FRAG = `uniform vec3 top;uniform vec3 bot;varying vec3 p;
-void main(){float h=clamp(p.y*1.7+.06,0.,1.);gl_FragColor=vec4(mix(bot,top,pow(h,.65)),1.);
-#include <tonemapping_fragment>
-#include <colorspace_fragment>
-}`;
-
 export class Engine {
   readonly state: ViewState = { dong: 1, line: 0, floor: 18, mode: 'ext', tod: 'day', spot: 2, busy: false };
 
@@ -53,7 +46,7 @@ export class Engine {
   private S = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(45, 1, 0.06, 3200);
   private sky: THREE.Mesh;
-  private skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() } };
+  private skyU: SkyUniforms;
   private hemi = new THREE.HemisphereLight(0xffffff, 0x8a8576, 1.4);
   private sun = new THREE.DirectionalLight(0xffffff, 7);
   private ext: Exterior;
@@ -85,11 +78,7 @@ export class Engine {
     this.R = R;
 
     this.S.fog = new THREE.Fog(0xffffff, 260, 1350);
-    this.sky = new THREE.Mesh(
-      new THREE.SphereGeometry(1500, 32, 16),
-      new THREE.ShaderMaterial({ uniforms: this.skyU, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG }),
-    );
-    this.sky.renderOrder = -1;
+    ({ mesh: this.sky, uniforms: this.skyU } = makeSky(1500));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0003;
@@ -293,36 +282,13 @@ export class Engine {
     m.scale.set(W - 0.4, FH - 0.3, 1);
   }
 
-  private envCube(top: number, bot: number, gnd: number) {
-    const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
-    const faces: HTMLCanvasElement[] = [];
-    for (let f = 0; f < 6; f++) {
-      const [c, x] = cvs(64, 64);
-      if (f === 2 || f === 3) x.fillStyle = hex(f === 2 ? top : gnd);
-      else {
-        const g = x.createLinearGradient(0, 0, 0, 64);
-        g.addColorStop(0, hex(top));
-        g.addColorStop(0.48, hex(bot));
-        g.addColorStop(0.56, hex(gnd));
-        g.addColorStop(1, hex(gnd));
-        x.fillStyle = g;
-      }
-      x.fillRect(0, 0, 64, 64);
-      faces.push(c);
-    }
-    const t = new THREE.CubeTexture(faces);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
-    return t;
-  }
-
   private applyTod() {
     const p = TOD[this.state.tod];
     this.skyU.top.value.setHex(p.top);
     this.skyU.bot.value.setHex(p.bot);
     (this.S.fog as THREE.Fog).color.setHex(p.fog);
     this.S.environment?.dispose();
-    this.S.environment = this.envCube(p.top, p.bot, p.gnd);
+    this.S.environment = envCube(p.top, p.bot, p.gnd);
     this.sun.color.setHex(p.sun);
     this.sun.intensity = p.sunIntensity;
     this.hemi.color.setHex(p.hemiSky);

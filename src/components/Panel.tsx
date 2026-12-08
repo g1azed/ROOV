@@ -10,9 +10,11 @@ interface Props {
   engine: Engine;
   view: ViewState;
   coneRef: RefObject<SVGPathElement | null>;
+  onBack?: () => void;
+  regionName?: string;
 }
 
-export function Panel({ engine, view, coneRef }: Props) {
+export function Panel({ engine, view, coneRef, onBack, regionName }: Props) {
   const ref = useRef<HTMLElement>(null);
 
   // 단지 ↔ 세대 전환 시 패널을 맨 위로
@@ -23,6 +25,11 @@ export function Panel({ engine, view, coneRef }: Props) {
   return (
     <aside id="panel" ref={ref}>
       <header>
+        {onBack && view.mode === 'ext' && (
+          <button className="back" onClick={onBack}>
+            ← {regionName ? `${regionName} 지도` : '지도'}로
+          </button>
+        )}
         <h1 className="brand">ROOV</h1>
         <p className="sub">솔마루 리버파크(가상 단지) · 3개 동 · 지상 25층 · 예시 데이터</p>
       </header>
