@@ -3,7 +3,7 @@ import { COMPLEXES, REGION } from '../data/complexes';
 import type { Engine } from '../engine/Engine';
 import type { TodKey, ViewState } from '../engine/config';
 import { TOD } from '../engine/timeOfDay';
-import { back, dongOf, go, useRoute, type Route } from '../router';
+import { back, dongOf, go, parentOf, useRoute, type Route } from '../router';
 import { Breadcrumb } from './Breadcrumb';
 import { ExteriorPanel } from './ExteriorPanel';
 import { InteriorPanel } from './InteriorPanel';
@@ -42,13 +42,30 @@ export function Panel({ engine, view, coneRef }: Props) {
     ref.current?.scrollTo({ top: 0 });
   }, [stage]);
 
+  const parent = parentOf(route);
   const inPlan = !!(route.inside && view.mode === 'int' && view.plan && plan);
   const demo = entry?.kind === 'demo';
+  // 데모 세대 실내는 주소에 없어서 뒤로가기 = 데모 단지 외관
+  const demoInside = demo && view.mode === 'int';
 
   return (
     <aside id="panel" ref={ref}>
       <header>
-        <h1 className="brand">ROOV</h1>
+        <div className="top">
+          {parent && (
+            <button
+              className="back"
+              aria-label={demoInside ? '뒤로: 단지' : `뒤로: ${parentLabel(parent, entry?.name)}`}
+              disabled={view.busy}
+              onClick={() => (demoInside ? void engine.exit() : back(parent))}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          )}
+          <h1 className="brand">ROOV</h1>
+        </div>
         <Breadcrumb route={route} entry={entry} />
       </header>
 
@@ -60,7 +77,7 @@ export function Panel({ engine, view, coneRef }: Props) {
         view.mode === 'ext' ? <ExteriorPanel engine={engine} view={view} /> : <InteriorPanel engine={engine} view={view} coneRef={coneRef} />
       ) : route.inside ? (
         inPlan ? (
-          <PlanInteriorPanel engine={engine} view={view} plan={plan!} coneRef={coneRef} title={`${route.dong}동 ${route.ho}호`} onExit={() => back(dongOf(route))} />
+          <PlanInteriorPanel engine={engine} view={view} plan={plan!} coneRef={coneRef} title={`${route.dong}동 ${route.ho}호`} onExit={() => back()} />
         ) : (
           <InsidePending route={route} ready={!!data} hasPlan={!!planPath} error={planErr ?? error} />
         )
@@ -81,6 +98,13 @@ export function Panel({ engine, view, coneRef }: Props) {
       {demo && <p className="note">평면·치수·조망은 가상 단지 기준 예시입니다.</p>}
     </aside>
   );
+}
+
+function parentLabel(r: Route, complexName?: string) {
+  if (r.dong) return `${r.dong}동`;
+  if (r.complex) return complexName ?? '단지';
+  if (r.region) return '송파구';
+  return '서울';
 }
 
 /** M1 자리. 네이버 지도는 TODO 3번에서 붙인다 */
@@ -128,7 +152,7 @@ function InsidePending({ route, ready, hasPlan, error }: { route: Route; ready: 
       <p className="uTitle">{route.dong}동 {route.ho}호</p>
       <p className="note">{msg}</p>
       {ready && (!hasPlan || error) && (
-        <button className="ghost" onClick={() => back(dongOf(route))}>← 동 선택으로</button>
+        <button className="ghost" onClick={() => back()}>← 동 선택으로</button>
       )}
     </section>
   );

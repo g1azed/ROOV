@@ -81,9 +81,12 @@ const notify = () => {
 };
 addEventListener('popstate', notify);
 
-// 앱 안에서 쌓은 기록인지 알기 위한 순번 (0 = 외부에서 바로 들어온 첫 항목)
-const seq = (): number => (history.state as { roov?: number } | null)?.roov ?? 0;
-if ((history.state as { roov?: number } | null)?.roov === undefined) history.replaceState({ roov: 0 }, '');
+// history.state: roov = 앱 안에서 쌓은 순번 (0 = 외부에서 바로 들어온 첫 항목), prev = 바로 앞 기록의 주소
+type HState = { roov?: number; prev?: string } | null;
+const hs = (): HState => history.state as HState;
+const seq = (): number => hs()?.roov ?? 0;
+const here = () => location.pathname + location.search;
+if (hs()?.roov === undefined) history.replaceState({ roov: 0 }, '');
 
 export function useRoute(): Route {
   return useSyncExternalStore(
@@ -102,19 +105,32 @@ export function currentRoute(): Route {
  */
 export function go(r: Route, opts: { replace?: boolean } = {}) {
   const url = href(r);
-  if (url === location.pathname + location.search) return;
+  if (url === here()) return;
   const replace = opts.replace ?? depth(r) === depth(cur);
-  if (replace) history.replaceState({ roov: seq() }, '', url);
-  else history.pushState({ roov: seq() + 1 }, '', url);
+  if (replace) history.replaceState({ ...hs(), roov: seq() }, '', url);
+  else history.pushState({ roov: seq() + 1, prev: here() }, '', url);
   notify();
 }
 
 /**
- * 한 단계 전으로. 앱 안에서 쌓인 기록이 있으면 브라우저 뒤로가기와 같게 동작하고,
- * 주소로 바로 들어온 경우엔 parent를 replace한다.
+ * 화면 단계의 한 단계 전 (Q6). 실내 → 동 선택(호 건너뜀), 호 → 동, 동 → 단지, 단지 → 구, 구 → 서울.
+ * 서울(첫 화면)이면 null.
  */
-export function back(parent: Route) {
-  if (seq() > 0) history.back();
+export function parentOf(r: Route): Route | null {
+  if (r.inside || r.ho) return dongOf(r);
+  if (r.dong) return { region: r.region, complex: r.complex };
+  if (r.complex) return { region: r.region ?? 'songpa' };
+  if (r.region) return {};
+  return null;
+}
+
+/**
+ * 한 단계 전으로. 바로 앞 기록이 그 단계면 브라우저 뒤로가기와 같게 history.back(),
+ * 아니면(주소로 바로 들어왔거나 상단 경로로 건너뛴 경우) 그 단계로 replace.
+ */
+export function back(parent: Route | null = parentOf(cur)) {
+  if (!parent) return;
+  if (seq() > 0 && hs()?.prev === href(parent)) history.back();
   else go(parent, { replace: true });
 }
 

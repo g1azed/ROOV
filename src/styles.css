@@ -87,3 +87,6 @@ button:disabled{opacity:.45;cursor:default}
 .crumb [aria-current]{color:var(--ink);font-weight:500}
 .lines.one{grid-template-columns:minmax(0,1fr)}
 .lines button.demo{border-style:dashed}
+.top{display:flex;align-items:center;gap:6px}
+.back{width:44px;height:44px;margin:-10px 0 -10px -12px;border-radius:12px;display:grid;place-items:center;color:var(--ink)}
+.back:hover{background:var(--chip)}
