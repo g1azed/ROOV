@@ -3,7 +3,7 @@ import { COMPLEXES, REGION } from '../data/complexes';
 import type { Engine } from '../engine/Engine';
 import type { TodKey, ViewState } from '../engine/config';
 import { TOD } from '../engine/timeOfDay';
-import { back, dongOf, go, parentOf, useRoute, type Route } from '../router';
+import { back, dongOf, go, href, parentOf, useRoute, type Route } from '../router';
 import { Breadcrumb } from './Breadcrumb';
 import { ExteriorPanel } from './ExteriorPanel';
 import { InteriorPanel } from './InteriorPanel';
@@ -68,16 +68,26 @@ export function Panel({ engine, view, coneRef }: Props) {
             </svg>
           </button>
         )}
-        <h1 className="brand">ROOV</h1>
+        <h1 className="brand">
+          <a
+            href={href({})}
+            aria-label="ROOV 첫 화면"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              go({});
+            }}
+          >
+            ROOV
+          </a>
+        </h1>
         <Breadcrumb route={route} entry={entry} />
       </header>
 
       <aside id="panel" ref={ref} data-sheet={sheet} aria-label="단지·세대 정보">
         <SheetHandle size={sheet} tall={tall} onChange={setSheet} />
 
-        {!route.region ? (
-          <SeoulLanding />
-        ) : !entry ? (
+        {!entry ? (
           <ComplexList />
         ) : demo ? (
           view.mode === 'ext' ? (
@@ -160,23 +170,6 @@ function parentLabel(r: Route, complexName?: string) {
   if (r.complex) return complexName ?? '단지';
   if (r.region) return '송파구';
   return '서울';
-}
-
-/** M1 자리. 네이버 지도는 TODO 3번에서 붙인다 */
-function SeoulLanding() {
-  return (
-    <section>
-      <p className="uTitle">어느 동네를 볼까요?</p>
-      <p className="sub">현장에 가기 전에 단지와 세대를 둘러보세요</p>
-      <div className="lines one">
-        <button onClick={() => go({ region: 'songpa' })}>
-          <b>송파구</b>
-          <span>단지 {COMPLEXES.length}곳 →</span>
-        </button>
-      </div>
-      <p className="note">다른 구는 준비 중이에요</p>
-    </section>
-  );
 }
 
 /** M2 자리. 지도 핀은 TODO 4번 */

@@ -114,3 +114,58 @@ button:disabled{opacity:.45;cursor:default}
 .back:hover{background:var(--chip)}
 #topbar .brand{font-size:18px}
 #topbar .back{margin:0;width:40px;height:40px}
+/* 랜딩: 풀스크린 영상 히어로 + 헤더(맨 위 투명 → 스크롤 시 채움) + 아파트 선택 시트 */
+.landing{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;background:var(--bg);scroll-behavior:smooth}
+.lHead{position:fixed;top:0;left:0;right:0;z-index:20;height:68px;padding:0 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;color:#fff;background:transparent;transition:background .25s,color .25s,box-shadow .25s}
+.lHead.solid{background:var(--panel);color:var(--ink);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 1px 0 var(--line)}
+.lLogo{font-weight:700;font-size:22px;letter-spacing:.04em;color:inherit;text-decoration:none}
+.lNav{display:flex;align-items:center;gap:24px;font-size:14px}
+.lNav a{color:inherit;text-decoration:none;opacity:.88}.lNav a:hover{opacity:1}
+.lNavCta{min-height:38px;padding:0 16px;border-radius:999px;border:1px solid currentColor;font-weight:500}
+.lHead.solid .lNavCta{background:var(--acc);border-color:var(--acc);color:#fff}
+.hero{position:relative;width:100vw;height:100svh;min-height:520px;overflow:hidden;background:#0b0d10}
+.heroVideo{position:absolute;inset:0;width:100vw;height:100%;object-fit:cover;z-index:0}
+.heroShade{position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(8,12,20,.55) 0%,rgba(8,12,20,0) 26%,rgba(8,12,20,0) 45%,rgba(8,12,20,.62) 100%)}
+.heroBody{position:absolute;z-index:2;left:clamp(20px,6vw,96px);right:20px;bottom:clamp(64px,13vh,140px);color:#fff;max-width:640px}
+.heroEyebrow{margin:0 0 12px;font-size:14px;font-weight:500;letter-spacing:.06em;opacity:.85}
+.heroTitle{margin:0;font-size:clamp(32px,5.2vw,60px);line-height:1.15;font-weight:700;letter-spacing:-.02em;text-shadow:0 2px 24px rgba(0,0,0,.25)}
+.heroSub{margin:16px 0 28px;font-size:clamp(15px,1.4vw,18px);opacity:.9;max-width:520px}
+.heroCta{min-height:56px;padding:0 28px;border-radius:999px;background:var(--acc);color:#fff;font-size:17px;font-weight:700;box-shadow:0 10px 30px rgba(31,94,255,.45);display:inline-flex;align-items:center;gap:10px;transition:transform .15s,box-shadow .15s}
+.heroCta:hover{transform:translateY(-1px);box-shadow:0 14px 36px rgba(31,94,255,.55)}
+.heroScroll{position:absolute;z-index:2;left:50%;bottom:22px;width:22px;height:34px;margin-left:-11px;border:2px solid rgba(255,255,255,.7);border-radius:12px}
+.heroScroll::after{content:"";position:absolute;left:50%;top:6px;width:4px;height:7px;margin-left:-2px;border-radius:2px;background:#fff;animation:heroDot 1.6s infinite}
+@keyframes heroDot{0%{opacity:0;transform:translateY(0)}30%{opacity:1}100%{opacity:0;transform:translateY(10px)}}
+.lSection{max-width:1080px;margin:0 auto;padding:96px 32px 24px}
+.lSection h2{margin:0 0 28px;font-size:clamp(24px,3vw,34px);line-height:1.25;letter-spacing:-.01em}
+.lFeatures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.lFeatures article{background:var(--solid);border:1px solid var(--line);border-radius:18px;padding:24px}
+.lFeatures h3{margin:10px 0 6px;font-size:19px}.lFeatures p{margin:0;color:var(--sub);font-size:14px}
+.lNum{color:var(--acc);font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+.cList{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.cList button{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"badge badge go" "name name go" "aka region go";column-gap:10px;row-gap:2px;align-items:center;text-align:left;background:var(--solid);border:1px solid var(--line);border-radius:16px;padding:16px 20px;transition:border-color .15s,background .15s}
+.cList button:hover{border-color:var(--acc);background:var(--acc2)}
+.cList b{grid-area:name;font-size:19px}
+.cAka{grid-area:aka;color:var(--sub);font-size:13px}
+.cRegion{grid-area:region;color:var(--sub);font-size:13px;justify-self:start}
+.cRegion::before{content:"· ";}
+.cGo{grid-area:go;font-size:20px;color:var(--acc)}
+.cBadge{grid-area:badge;justify-self:start;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-bottom:6px}
+.cBadge.real{background:var(--acc);color:#fff}.cBadge.demo{background:var(--chip);color:var(--sub)}
+.lFoot{max-width:1080px;margin:72px auto 0;padding:28px 32px 40px;border-top:1px solid var(--line);display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;color:var(--sub);font-size:13px}
+.lFoot b{color:var(--ink);letter-spacing:.04em}
+.pickBack{position:fixed;inset:0;z-index:30;background:rgba(8,12,20,.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:grid;place-items:center;padding:16px;animation:pickIn .2s ease-out}
+.pick{width:min(520px,100%);max-height:calc(100svh - 32px);overflow:auto;background:var(--bg);border-radius:22px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,.35);animation:pickUp .25s ease-out}
+.pickHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
+.pickHead h2{margin:0;font-size:24px}.pickHead p{margin:2px 0 0;color:var(--sub);font-size:13px}
+.pickClose{width:40px;height:40px;border-radius:12px;font-size:26px;line-height:1;background:var(--chip);flex:none}
+@keyframes pickIn{from{opacity:0}}@keyframes pickUp{from{opacity:0;transform:translateY(16px)}}
+@media(max-width:700px){
+ .lHead{height:58px;padding:0 16px}.lNav{gap:12px}.lNav a{display:none}
+ .lSection{padding:72px 16px 16px}.lFeatures{grid-template-columns:1fr}
+ .heroBody{left:16px;right:16px}
+ .lFoot{padding:24px 16px 32px}
+ .pickBack{place-items:end stretch;padding:0}
+ .pick{width:100%;border-radius:22px 22px 0 0;max-height:85svh;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){.landing{scroll-behavior:auto}.heroScroll::after,.pickBack,.pick{animation:none}}
+.brand a{color:inherit;text-decoration:none}

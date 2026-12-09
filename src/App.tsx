@@ -3,8 +3,17 @@ import { Engine } from './engine/Engine';
 import type { ViewState } from './engine/config';
 import { Panel } from './components/Panel';
 import { updateCone } from './components/FloorPlan';
+import { Landing } from './components/Landing';
+import { depth, go, useRoute } from './router';
 
 export default function App() {
+  // 첫 화면 `/`(영상 랜딩) → 아파트를 고르면 /c/<단지> 3D 뷰어. 뷰어는 `/` 밖에서만 만들어 랜딩에서 GPU를 쓰지 않는다
+  const route = useRoute();
+  if (depth(route) === 0) return <Landing onStart={(id) => go({ region: 'songpa', complex: id })} />;
+  return <Viewer />;
+}
+
+function Viewer() {
   const hostRef = useRef<HTMLDivElement>(null);
   const fadeRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
