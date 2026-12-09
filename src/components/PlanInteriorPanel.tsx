@@ -10,10 +10,13 @@ interface Props {
   view: ViewState;
   plan: PlanJSON;
   coneRef: RefObject<SVGPathElement | null>;
+  /** 화면 제목. 층을 바꾸면 호도 바뀌므로 주소에서 받는다 */
+  title: string;
+  onExit(): void;
 }
 
 /** 실제 평면 세대 내부 패널 (평면 JSON 미리보기) */
-export function PlanInteriorPanel({ engine, view, plan, coneRef }: Props) {
+export function PlanInteriorPanel({ engine, view, plan, coneRef, title, onExit }: Props) {
   const pv = view.plan!;
   const spots = engine.spots;
   const s = spots[view.spot];
@@ -21,7 +24,7 @@ export function PlanInteriorPanel({ engine, view, plan, coneRef }: Props) {
 
   return (
     <section>
-      <p className="uTitle">{pv.label}</p>
+      <p className="uTitle">{title}</p>
       <p className="sub">{plan.name} · 빈 집 · 평면도 치수 기반 미리보기</p>
 
       <div className="lbl">같은 라인 다른 층</div>
@@ -53,7 +56,7 @@ export function PlanInteriorPanel({ engine, view, plan, coneRef }: Props) {
       <p className="note">
         {plan.reviewStatus === 'pending' ? '평면 치수 검수 전입니다. ' : ''}창밖은 가상 풍경이며 실제 조망과 다릅니다. 가구는 아직 없습니다.
       </p>
-      <button className="ghost" disabled={view.busy} onClick={() => engine.exit()}>← 단지로 나가기</button>
+      <button className="ghost" disabled={view.busy} onClick={onExit}>← 단지로 나가기</button>
     </section>
   );
 }
