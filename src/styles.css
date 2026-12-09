@@ -80,3 +80,10 @@ button:disabled{opacity:.45;cursor:default}
 .hoGrid button.mvp{box-shadow:inset 0 -3px 0 var(--acc)}
 .hoGrid button[aria-pressed=true]{background:var(--acc);color:#fff}
 .d.mvpDot{background:var(--acc);border-radius:2px;height:4px;vertical-align:middle}
+.crumb ol{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;font-size:13px;color:var(--sub)}
+.crumb li+li::before{content:"›";margin:0 6px;color:var(--sub)}
+.crumb a{color:var(--sub);text-decoration:none;display:inline-block;min-height:24px}
+.crumb a:hover{color:var(--acc);text-decoration:underline}
+.crumb [aria-current]{color:var(--ink);font-weight:500}
+.lines.one{grid-template-columns:minmax(0,1fr)}
+.lines button.demo{border-style:dashed}

@@ -30,6 +30,7 @@ npm run build      # 타입체크 + 프로덕션 빌드
 ```
 src/
   main.tsx, App.tsx        # 엔진 생성/해제, 오버레이(툴팁·페이드·힌트·줌)
+  router.ts                # 주소 ↔ 화면 단계 (mvp-plan 9장 Q6). History API만, push/replace 규칙
   data/complexes.ts        # 단지 목록(실제·데모)과 실제 단지 데이터 로더 (public/data/complexes/<id>.json)
   components/              # React UI. 엔진 상태(ViewState)를 받아 그리고, 조작은 engine 메서드 호출
     Panel(단지 선택) / RealComplexPanel(실제 단지 동·호) / PlanInteriorPanel·PlanFloorPlan(실제 평면 실내) / ExteriorPanel / InteriorPanel / FloorPlan / Segmented

@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { COMPLEXES, REGION } from '../data/complexes';
 import type { Engine } from '../engine/Engine';
 import type { TodKey, ViewState } from '../engine/config';
 import { TOD } from '../engine/timeOfDay';
+import { back, dongOf, go, useRoute, type Route } from '../router';
+import { Breadcrumb } from './Breadcrumb';
 import { ExteriorPanel } from './ExteriorPanel';
 import { InteriorPanel } from './InteriorPanel';
 import { RealComplexPanel } from './RealComplexPanel';
 import { PlanInteriorPanel } from './PlanInteriorPanel';
-import type { PlanJSON } from '../engine/interior/plan';
 import { Segmented } from './Segmented';
+import { dongById, useComplexData } from './useComplexData';
+import { useInteriorSync } from './useInteriorSync';
 
 interface Props {
   engine: Engine;
@@ -18,56 +21,115 @@ interface Props {
 
 export function Panel({ engine, view, coneRef }: Props) {
   const ref = useRef<HTMLElement>(null);
-  const [complexId, setComplexId] = useState(COMPLEXES[0].id);
-  const complex = COMPLEXES.find((c) => c.id === complexId)!;
-  const [plan, setPlan] = useState<PlanJSON | null>(null);
-  const inPlan = view.mode === 'int' && !!view.plan && !!plan;
-  // 가상 세대 안에 있는 동안은 데모 단지 패널을 유지
-  const demo = !inPlan && (complex.kind === 'demo' || view.mode === 'int');
+  const route = useRoute();
+  const entry = route.complex ? COMPLEXES.find((c) => c.id === route.complex) : undefined;
+  const { data, error } = useComplexData(entry);
+  const { plan, planPath, error: planErr } = useInteriorSync(engine, view, route, data);
 
-  // 단지 ↔ 세대 전환 시 패널을 맨 위로
+  // 없는 단지·동·호 주소는 한 단계씩 올라간다 (replace)
+  useEffect(() => {
+    if (route.complex && !entry) return go({ region: 'songpa' }, { replace: true });
+    if (!data) return;
+    const dong = dongById(data, route.dong);
+    if (route.dong && !dong) return go({ region: route.region, complex: route.complex }, { replace: true });
+    // 실내에서 층을 바꾸면 그 층에 없는 호가 될 수 있어 실내는 건너뛴다
+    if (route.ho && !route.inside && dong && !dong.units.some((u) => u[0] === route.ho)) go(dongOf(route), { replace: true });
+  }, [route, entry, data]);
+
+  // 단계가 바뀌면 패널을 맨 위로
+  const stage = `${route.region}/${route.complex}/${route.dong}/${!!route.inside}/${view.mode}`;
   useEffect(() => {
     ref.current?.scrollTo({ top: 0 });
-  }, [view.mode, complexId]);
+  }, [stage]);
+
+  const inPlan = !!(route.inside && view.mode === 'int' && view.plan && plan);
+  const demo = entry?.kind === 'demo';
 
   return (
     <aside id="panel" ref={ref}>
       <header>
         <h1 className="brand">ROOV</h1>
-        <p className="sub">{REGION} · 단지 {COMPLEXES.length}곳</p>
+        <Breadcrumb route={route} entry={entry} />
       </header>
 
-      {view.mode === 'ext' && (
+      {!route.region ? (
+        <SeoulLanding />
+      ) : !entry ? (
+        <ComplexList />
+      ) : demo ? (
+        view.mode === 'ext' ? <ExteriorPanel engine={engine} view={view} /> : <InteriorPanel engine={engine} view={view} coneRef={coneRef} />
+      ) : route.inside ? (
+        inPlan ? (
+          <PlanInteriorPanel engine={engine} view={view} plan={plan!} coneRef={coneRef} title={`${route.dong}동 ${route.ho}호`} onExit={() => back(dongOf(route))} />
+        ) : (
+          <InsidePending route={route} ready={!!data} hasPlan={!!planPath} error={planErr ?? error} />
+        )
+      ) : (
+        <RealComplexPanel complex={entry} data={data} error={error} route={route} />
+      )}
+
+      {(demo || inPlan) && (
         <>
-          <div className="lbl">단지</div>
-          <div className="lines">
-            {COMPLEXES.map((c) => (
-              <button key={c.id} aria-pressed={c.id === complexId} onClick={() => setComplexId(c.id)}>
-                <b>{c.name}</b>
-                <span>{c.aka}</span>
-              </button>
-            ))}
-          </div>
+          <div className="lbl">시간대</div>
+          <Segmented
+            items={(Object.keys(TOD) as TodKey[]).map((k) => ({ key: k, label: TOD[k].label }))}
+            value={view.tod}
+            onChange={(k) => engine.setTod(k)}
+          />
         </>
       )}
-
-      {inPlan ? (
-        <PlanInteriorPanel engine={engine} view={view} plan={plan!} coneRef={coneRef} />
-      ) : !demo ? (
-        <RealComplexPanel complex={complex} engine={engine} busy={view.busy} onPlan={setPlan} />
-      ) : view.mode === 'ext' ? (
-        <ExteriorPanel engine={engine} view={view} />
-      ) : (
-        <InteriorPanel engine={engine} view={view} coneRef={coneRef} />
-      )}
-
-      <div className="lbl">시간대</div>
-      <Segmented
-        items={(Object.keys(TOD) as TodKey[]).map((k) => ({ key: k, label: TOD[k].label }))}
-        value={view.tod}
-        onChange={(k) => engine.setTod(k)}
-      />
       {demo && <p className="note">평면·치수·조망은 가상 단지 기준 예시입니다.</p>}
     </aside>
+  );
+}
+
+/** M1 자리. 네이버 지도는 TODO 3번에서 붙인다 */
+function SeoulLanding() {
+  return (
+    <section>
+      <p className="uTitle">어느 동네를 볼까요?</p>
+      <p className="sub">현장에 가기 전에 단지와 세대를 둘러보세요</p>
+      <div className="lines one">
+        <button onClick={() => go({ region: 'songpa' })}>
+          <b>송파구</b>
+          <span>단지 {COMPLEXES.length}곳 →</span>
+        </button>
+      </div>
+      <p className="note">다른 구는 준비 중이에요</p>
+    </section>
+  );
+}
+
+/** M2 자리. 지도 핀은 TODO 4번 */
+function ComplexList() {
+  return (
+    <section>
+      <div className="lbl">{REGION} 단지 <span className="legend">{COMPLEXES.length}곳</span></div>
+      <div className="lines one">
+        {COMPLEXES.map((c) => (
+          <button key={c.id} className={c.kind === 'demo' ? 'demo' : undefined} onClick={() => go({ region: 'songpa', complex: c.id })}>
+            <b>{c.name}</b>
+            <span>{c.kind === 'demo' ? '가상 3D 데모' : c.aka}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function InsidePending({ route, ready, hasPlan, error }: { route: Route; ready: boolean; hasPlan: boolean; error: string | null }) {
+  const msg = error
+    ? `세대를 불러오지 못했습니다 (${error})`
+    : !ready || hasPlan
+      ? '세대에 들어가는 중…'
+      : '3D 세대 준비 중입니다.';
+  return (
+    <section>
+      <p className="uTitle">{route.dong}동 {route.ho}호</p>
+      <p className="note">{msg}</p>
+      {ready && (!hasPlan || error) && (
+        <button className="ghost" onClick={() => back(dongOf(route))}>← 동 선택으로</button>
+      )}
+    </section>
   );
 }
