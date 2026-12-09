@@ -14,11 +14,16 @@ interface Props {
   engine: Engine;
   view: ViewState;
   coneRef: RefObject<SVGPathElement | null>;
+  initialComplexId?: string;
+  /** 브랜드를 누르면 첫 화면으로 */
+  onHome?: () => void;
 }
 
-export function Panel({ engine, view, coneRef }: Props) {
+export function Panel({ engine, view, coneRef, initialComplexId, onHome }: Props) {
   const ref = useRef<HTMLElement>(null);
-  const [complexId, setComplexId] = useState(COMPLEXES[0].id);
+  const [complexId, setComplexId] = useState(
+    COMPLEXES.some((c) => c.id === initialComplexId) ? initialComplexId! : COMPLEXES[0].id,
+  );
   const complex = COMPLEXES.find((c) => c.id === complexId)!;
   const [plan, setPlan] = useState<PlanJSON | null>(null);
   const inPlan = view.mode === 'int' && !!view.plan && !!plan;
@@ -33,7 +38,9 @@ export function Panel({ engine, view, coneRef }: Props) {
   return (
     <aside id="panel" ref={ref}>
       <header>
-        <h1 className="brand">ROOV</h1>
+        <h1 className="brand">
+          {onHome ? <button className="brandBtn" onClick={onHome} aria-label="첫 화면으로">ROOV</button> : 'ROOV'}
+        </h1>
         <p className="sub">{REGION} · 단지 {COMPLEXES.length}곳</p>
       </header>
 

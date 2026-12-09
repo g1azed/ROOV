@@ -3,8 +3,16 @@ import { Engine } from './engine/Engine';
 import type { ViewState } from './engine/config';
 import { Panel } from './components/Panel';
 import { updateCone } from './components/FloorPlan';
+import { Landing } from './components/Landing';
 
 export default function App() {
+  // 첫 화면(영상 랜딩) → 아파트를 고르면 3D 뷰어. 뷰어는 고른 뒤에만 만들어 랜딩에서 GPU를 쓰지 않는다
+  const [complexId, setComplexId] = useState<string | null>(null);
+  if (!complexId) return <Landing onStart={setComplexId} />;
+  return <Viewer complexId={complexId} onHome={() => setComplexId(null)} />;
+}
+
+function Viewer({ complexId, onHome }: { complexId: string; onHome: () => void }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const fadeRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -65,7 +73,7 @@ export default function App() {
     <>
       {!ready && <div id="loading">3D 단지를 불러오는 중…</div>}
       <div ref={hostRef} />
-      {engine && view && <Panel engine={engine} view={view} coneRef={coneRef} />}
+      {engine && view && <Panel engine={engine} view={view} coneRef={coneRef} initialComplexId={complexId} onHome={onHome} />}
       <div className="zoom">
         <button aria-label="확대" onClick={() => engine?.zoom(0.85)}>+</button>
         <button aria-label="축소" onClick={() => engine?.zoom(1.18)}>−</button>
