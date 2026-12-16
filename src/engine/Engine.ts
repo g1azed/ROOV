@@ -194,7 +194,7 @@ export class Engine {
   }
 
   /** 실제 단지 세대: 평면 JSON으로 빈 세대를 만들어 바로 들어간다 */
-  async enterPlan(plan: PlanJSON, view: Omit<PlanView, 'id' | 'name'>, floor: number) {
+  async enterPlan(plan: PlanJSON, view: Omit<PlanView, 'id' | 'name'>, floor: number, spot = '거실') {
     if (this.state.mode !== 'ext' || this.state.busy) return;
     this.setBusy(true);
     this.hv.visible = false;
@@ -210,7 +210,8 @@ export class Engine {
     this.state.mode = 'int';
     this.applyTod();
     this.hl.visible = false;
-    this.state.spot = Math.max(0, this.planSpots.findIndex((x) => x.n === '거실'));
+    const at = (n: string) => this.planSpots!.findIndex((x) => x.n === n);
+    this.state.spot = Math.max(0, at(spot) >= 0 ? at(spot) : at('거실'));
     this.goSpot(this.state.spot, true);
     this.cam.fov = 68;
     this.cam.updateProjectionMatrix();

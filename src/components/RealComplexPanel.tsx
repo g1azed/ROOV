@@ -1,43 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
-import { DEV_PLANS, loadComplex, loadPlan, type ComplexData, type ComplexEntry } from '../data/complexes';
-import type { Engine } from '../engine/Engine';
-import type { PlanJSON } from '../engine/interior/plan';
+import { useMemo } from 'react';
+import type { ComplexData } from '../data/complexes';
 import { pyeong } from '../engine/config';
+import { navigate, type ComplexRoute } from '../router';
 
 interface Props {
-  complex: ComplexEntry;
-  engine: Engine;
+  data: ComplexData;
+  route: ComplexRoute;
   busy: boolean;
-  onPlan(plan: PlanJSON): void;
+  /** 이 호의 평면 JSON (개발 서버 전용). 없으면 3D 세대 준비 중 */
+  planPath?: string;
+  planErr: string | null;
 }
 
-/** 세대에 들어갔다 나와도 고른 동·호를 유지 */
-const lastSel = new Map<string, { dongIdx: number; ho: string | null }>();
+const dongNo = (id: string) => id.replace('동', '');
 
-/** 실제 단지: 공공데이터 기반 동·호 선택과 세대 정보. 3D 세대는 평면도 이용 허락 후에 붙는다. */
-export function RealComplexPanel({ complex, engine, busy, onPlan }: Props) {
-  const [data, setData] = useState<ComplexData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [dongIdx, setDongIdx] = useState(lastSel.get(complex.id)?.dongIdx ?? 0);
-  const [ho, setHo] = useState<string | null>(lastSel.get(complex.id)?.ho ?? null);
-  const [planErr, setPlanErr] = useState<string | null>(null);
-  useEffect(() => {
-    lastSel.set(complex.id, { dongIdx, ho });
-  }, [complex.id, dongIdx, ho]);
-
-  useEffect(() => {
-    let alive = true;
-    setData(null);
-    setError(null);
-    loadComplex(complex)
-      .then((d) => alive && setData(d))
-      .catch((e: Error) => alive && setError(e.message));
-    return () => {
-      alive = false;
-    };
-  }, [complex]);
-
-  const dong = data?.dongs[dongIdx];
+/** 실제 단지: 공공데이터 기반 동·호 선택과 세대 정보. 고른 동·호는 주소가 기억한다. */
+export function RealComplexPanel({ data, route, busy, planPath, planErr }: Props) {
+  const dong = route.dong ? data.dongs.find((d) => dongNo(d.id) === route.dong) : undefined;
+  const ho = route.ho ?? null;
   // 층(내림차순) × 라인 격자
   const grid = useMemo(() => {
     if (!dong) return [];
@@ -48,24 +28,15 @@ export function RealComplexPanel({ complex, engine, busy, onPlan }: Props) {
     });
   }, [dong]);
 
-  if (error) return <p className="note">단지 데이터를 불러오지 못했습니다 ({error})</p>;
-  if (!data || !dong) return <p className="note">단지 데이터를 불러오는 중…</p>;
-
-  const unit = ho ? dong.units.find((u) => u[0] === ho) : undefined;
+  const unit = dong && ho ? dong.units.find((u) => u[0] === ho) : undefined;
   const type = unit ? data.types[unit[2]] : undefined;
   const is3d = type ? data.mvpTypes.includes(type.name) : false;
-  const planPath = type ? DEV_PLANS[complex.id]?.[type.name] : undefined;
-  const enter = async () => {
-    if (!planPath || !unit) return;
-    setPlanErr(null);
-    try {
-      const plan = await loadPlan(planPath);
-      onPlan(plan);
-      await engine.enterPlan(plan, { label: `${dong.id} ${unit[0]}호`, maxFloor: dong.maxFloor }, unit[1]);
-    } catch (e) {
-      setPlanErr((e as Error).message);
-    }
-  };
+  // 더 깊이 가면 push, 같은 단계 안 변경은 replace
+  const pickDong = (id: string) =>
+    navigate({ page: 'complex', id: route.id, dong: dongNo(id) }, { replace: !!route.dong });
+  const pickHo = (h: string) => navigate({ page: 'complex', id: route.id, dong: route.dong, ho: h }, { replace: !!route.ho });
+  // 실내 진입은 호 주소를 replace → 실내에서 뒤로가면 동 선택으로
+  const enter = () => navigate({ ...route, inside: true }, { replace: true });
 
   return (
     <section>
@@ -95,54 +66,53 @@ export function RealComplexPanel({ complex, engine, busy, onPlan }: Props) {
 
       <div className="lbl">동</div>
       <div className="chips dongs">
-        {data.dongs.map((d, i) => (
-          <button
-            key={d.id}
-            aria-pressed={i === dongIdx}
-            onClick={() => {
-              setDongIdx(i);
-              setHo(null);
-            }}
-          >
+        {data.dongs.map((d) => (
+          <button key={d.id} aria-pressed={d.id === dong?.id} onClick={() => pickDong(d.id)}>
             {d.id.replace('동', '')}
           </button>
         ))}
       </div>
 
-      <div className="lbl">
-        호 <span className="legend">{dong.id} · {dong.units.length}세대</span>
-      </div>
-      <div className="hoGrid" style={{ gridTemplateColumns: `repeat(${dong.lines.length}, minmax(0, 1fr))` }}>
-        {grid.flatMap((row) =>
-          row.cells.map((u, i) =>
-            u ? (
-              <button
-                key={u[0]}
-                aria-pressed={u[0] === ho}
-                className={data.mvpTypes.includes(data.types[u[2]].name) ? 'mvp' : undefined}
-                aria-label={`${u[0]}호, ${data.types[u[2]].name}`}
-                onClick={() => setHo(u[0])}
-              >
-                {u[0]}
-              </button>
-            ) : (
-              <span key={`${row.floor}-${i}`} />
-            ),
-          ),
-        )}
-      </div>
-      <p className="note"><i className="d mvpDot" /> 3D 세대 제작 대상 타입 ({data.mvpTypes.join(' · ')})</p>
+      {!dong ? (
+        <p className="note">동을 고르면 호 목록이 나옵니다.</p>
+      ) : (
+        <>
+          <div className="lbl">
+            호 <span className="legend">{dong.id} · {dong.units.length}세대</span>
+          </div>
+          <div className="hoGrid" style={{ gridTemplateColumns: `repeat(${dong.lines.length}, minmax(0, 1fr))` }}>
+            {grid.flatMap((row) =>
+              row.cells.map((u, i) =>
+                u ? (
+                  <button
+                    key={u[0]}
+                    aria-pressed={u[0] === ho}
+                    className={data.mvpTypes.includes(data.types[u[2]].name) ? 'mvp' : undefined}
+                    aria-label={`${u[0]}호, ${data.types[u[2]].name}`}
+                    onClick={() => pickHo(u[0])}
+                  >
+                    {u[0]}
+                  </button>
+                ) : (
+                  <span key={`${row.floor}-${i}`} />
+                ),
+              ),
+            )}
+          </div>
+          <p className="note"><i className="d mvpDot" /> 3D 세대 제작 대상 타입 ({data.mvpTypes.join(' · ')})</p>
+        </>
+      )}
 
       {unit && type && (
         <div className="card">
-          <h2>{dong.id} {unit[0]}호</h2>
+          <h2>{dong!.id} {unit[0]}호</h2>
           <dl>
             <dt>평면 타입</dt>
             <dd>{type.name}</dd>
             <dt>전용면적</dt>
             <dd>{type.area.toFixed(2)}㎡ ({pyeong(type.area)}평)</dd>
             <dt>층</dt>
-            <dd>{unit[1]}층 / {dong.maxFloor}층</dd>
+            <dd>{unit[1]}층 / {dong!.maxFloor}층</dd>
             <dt>같은 타입</dt>
             <dd>단지 내 {type.units}세대</dd>
             <dt>3D 세대</dt>
@@ -155,6 +125,7 @@ export function RealComplexPanel({ complex, engine, busy, onPlan }: Props) {
           {unit[0]}호 들어가 보기
         </button>
       )}
+      {unit && route.inside && !planPath && <p className="note">3D 세대 준비 중입니다.</p>}
       {planErr && <p className="note">평면을 불러오지 못했습니다 ({planErr})</p>}
 
       <p className="note">
