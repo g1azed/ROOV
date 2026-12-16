@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { COMPLEXES, REGION, type ComplexEntry } from '../data/complexes';
+import { back, navigate } from '../router';
 
 interface Props {
-  /** 아파트를 고르면 3D 뷰어로 들어간다 */
-  onStart: (complexId: string) => void;
+  /** 아파트 선택 창(/seoul/songpa)이 열려 있는지 */
+  picking: boolean;
 }
+
+/** 아파트를 고르면 3D 뷰어로 들어간다 */
+const pickComplex = (id: string) => navigate({ page: 'complex', id });
 
 const VIDEO = `${import.meta.env.BASE_URL}roov-sun-timelapse.mp4`;
 
@@ -14,10 +18,9 @@ const FEATURES = [
   { t: '모델하우스 인테리어', d: '빈 집과 가구가 놓인 집을 오가며 생활 모습을 그려 봅니다.' },
 ];
 
-export function Landing({ onStart }: Props) {
+export function Landing({ picking }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
-  const [picking, setPicking] = useState(false);
 
   // 헤더 배경: 맨 위에선 투명, 조금이라도 내리면 색을 채운다
   useEffect(() => {
@@ -30,12 +33,13 @@ export function Landing({ onStart }: Props) {
 
   useEffect(() => {
     if (!picking) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPicking(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, [picking]);
 
-  const open = () => setPicking(true);
+  const open = () => navigate({ page: 'region' });
+  const close = () => back({ page: 'home' });
 
   return (
     <div className="landing" ref={scrollRef}>
@@ -79,7 +83,7 @@ export function Landing({ onStart }: Props) {
 
       <section className="lSection" id="complexes">
         <h2>체험할 수 있는 단지</h2>
-        <ComplexList onPick={onStart} />
+        <ComplexList onPick={pickComplex} />
       </section>
 
       <footer className="lFoot">
@@ -88,16 +92,16 @@ export function Landing({ onStart }: Props) {
       </footer>
 
       {picking && (
-        <div className="pickBack" onClick={() => setPicking(false)}>
+        <div className="pickBack" onClick={close}>
           <div className="pick" role="dialog" aria-modal="true" aria-labelledby="pickTitle" onClick={(e) => e.stopPropagation()}>
             <div className="pickHead">
               <div>
                 <h2 id="pickTitle">아파트 선택</h2>
                 <p>{REGION} · {COMPLEXES.length}곳</p>
               </div>
-              <button className="pickClose" aria-label="닫기" onClick={() => setPicking(false)}>×</button>
+              <button className="pickClose" aria-label="닫기" onClick={close}>×</button>
             </div>
-            <ComplexList onPick={onStart} autoFocus />
+            <ComplexList onPick={pickComplex} autoFocus />
           </div>
         </div>
       )}

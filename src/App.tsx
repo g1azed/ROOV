@@ -4,15 +4,21 @@ import type { ViewState } from './engine/config';
 import { Panel } from './components/Panel';
 import { updateCone } from './components/FloorPlan';
 import { Landing } from './components/Landing';
+import { COMPLEXES } from './data/complexes';
+import { navigate, useRoute, type ComplexRoute } from './router';
 
 export default function App() {
   // 첫 화면(영상 랜딩) → 아파트를 고르면 3D 뷰어. 뷰어는 고른 뒤에만 만들어 랜딩에서 GPU를 쓰지 않는다
-  const [complexId, setComplexId] = useState<string | null>(null);
-  if (!complexId) return <Landing onStart={setComplexId} />;
-  return <Viewer complexId={complexId} onHome={() => setComplexId(null)} />;
+  const route = useRoute();
+  const known = route.page === 'complex' && COMPLEXES.some((c) => c.id === route.id);
+  useEffect(() => {
+    if (route.page === 'complex' && !known) navigate({ page: 'region' }, { replace: true });
+  }, [route, known]);
+  if (route.page !== 'complex' || !known) return <Landing picking={route.page === 'region'} />;
+  return <Viewer route={route} />;
 }
 
-function Viewer({ complexId, onHome }: { complexId: string; onHome: () => void }) {
+function Viewer({ route }: { route: ComplexRoute }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const fadeRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -73,7 +79,7 @@ function Viewer({ complexId, onHome }: { complexId: string; onHome: () => void }
     <>
       {!ready && <div id="loading">3D 단지를 불러오는 중…</div>}
       <div ref={hostRef} />
-      {engine && view && <Panel engine={engine} view={view} coneRef={coneRef} initialComplexId={complexId} onHome={onHome} />}
+      {engine && view && <Panel engine={engine} view={view} coneRef={coneRef} route={route} />}
       <div className="zoom">
         <button aria-label="확대" onClick={() => engine?.zoom(0.85)}>+</button>
         <button aria-label="축소" onClick={() => engine?.zoom(1.18)}>−</button>
