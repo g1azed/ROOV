@@ -73,7 +73,8 @@ API 키는 `.env`에만 두고 커밋하지 않는다.
 ### 2단계. 세대 3D (Codex 에셋 + Claude Code 뷰어)
 
 - [ ] 평면도 → 평면 JSON (벽·문·창·방 이름·치수). **JSON 단계에서 멈추고 사람이 치수 검수**
-  - 84A: `asset-pipeline/private/wirye-a1-5/plans/wirye-a1-5-84a.json` 작성, 검수 대기 (겹친 이미지 `…84a.review.png`)
+  - [x] 84A: `asset-pipeline/private/wirye-a1-5/plans/wirye-a1-5-84a.json` 사람 검수 완료 (2026-12-16)
+  - [ ] 75A, 66A
 - [ ] Codex: JSON → Blender 스크립트 → GLB, `gltf-validator` 검사, 압축, manifest 등록
 - [ ] 빈 집 + 컨셉 2개, 컨셉별 라이트맵 베이크
 - [ ] Claude Code: 1인칭 카메라, 방 이동, 컨셉 전환 UI
