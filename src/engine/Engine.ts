@@ -8,6 +8,7 @@ import {
 import { buildExterior, makeHighlight, type Exterior } from './exterior';
 import { LAYOUTS, type Spot } from './interior/layouts';
 import { buildPlanUnit, planSpots, type PlanJSON } from './interior/plan';
+import { loadUnitGlb, type UnitGlbSrc } from './interior/unitGlb';
 import { getMaterials } from './interior/materials';
 import { buildUnit, disposeUnit, type UnitModel } from './interior/unit';
 import { stdMats } from './materials';
@@ -194,14 +195,23 @@ export class Engine {
   }
 
   /** 실제 단지 세대: 평면 JSON으로 빈 세대를 만들어 바로 들어간다 */
-  async enterPlan(plan: PlanJSON, view: Omit<PlanView, 'id' | 'name'>, floor: number, spot = '거실') {
+  async enterPlan(plan: PlanJSON, view: Omit<PlanView, 'id' | 'name'>, floor: number, spot = '거실', glb?: UnitGlbSrc) {
     if (this.state.mode !== 'ext' || this.state.busy) return;
     this.setBusy(true);
     this.hv.visible = false;
     this.cb.onHover(null);
-    await this.cb.fade(true);
+    // GLB 세대가 있으면 페이드 동안 불러오고, 실패하면 평면 JSON으로 만든 절차적 세대
+    const [, model] = await Promise.all([
+      this.cb.fade(true),
+      glb
+        ? loadUnitGlb(glb, plan).catch((e) => {
+            console.warn('[unit] 세대 GLB 로드 실패, 절차적 세대 사용', e);
+            return null;
+          })
+        : null,
+    ]);
     if (this.unit) disposeUnit(this.unit);
-    this.unit = buildPlanUnit(plan);
+    this.unit = model ?? buildPlanUnit(plan);
     this.planSpots = planSpots(plan);
     this.state.plan = { id: plan.id, name: plan.name, ...view };
     this.state.floor = clamp(floor, 1, view.maxFloor);
@@ -373,6 +383,7 @@ export class Engine {
     this.ext.facadeMats.forEach((m) => (m.emissiveIntensity = p.windowGlow));
     this.ext.cityMat.emissiveIntensity = p.windowGlow * 0.9;
     this.unit?.lights.forEach((l) => (l.intensity = p.lamp));
+    this.unit?.lightMapped?.forEach((m) => (m.lightMapIntensity = p.lightMap));
     const m = getMaterials();
     m.ceil.emissiveIntensity = p.ceilingGlow;
     stdMats.forEach((s) => {

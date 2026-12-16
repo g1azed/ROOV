@@ -68,6 +68,21 @@ export const DEV_PLANS: Record<string, Record<string, string>> = import.meta.env
   ? { 'wirye-a1-5': { '84A': '/asset-pipeline/private/wirye-a1-5/plans/wirye-a1-5-84a.json' } }
   : {};
 
+/**
+ * 평면 JSON으로 만든 세대 GLB와 라이트맵 (asset-pipeline/private/, gitignore). DEV_PLANS와 같은 이유로 개발 서버 전용.
+ * 없거나 로드에 실패하면 평면 JSON으로 만든 절차적 세대를 보여 준다.
+ */
+export const DEV_UNITS: Record<string, Record<string, { glb: string; lightmap?: string }>> = import.meta.env.DEV
+  ? {
+      'wirye-a1-5': {
+        '84A': {
+          glb: '/asset-pipeline/private/wirye-a1-5/units/wirye-a1-5-84a-empty/wirye-a1-5-84a-empty.glb',
+          lightmap: '/asset-pipeline/private/wirye-a1-5/units/wirye-a1-5-84a-empty/wirye-a1-5-84a-empty.lightmap.png',
+        },
+      },
+    }
+  : {};
+
 export async function loadPlan(path: string) {
   const r = await fetch(path);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);

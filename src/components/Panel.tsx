@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { COMPLEXES, DEV_PLANS, REGION, loadComplex, loadPlan, type ComplexData } from '../data/complexes';
+import { COMPLEXES, DEV_PLANS, DEV_UNITS, REGION, loadComplex, loadPlan, type ComplexData } from '../data/complexes';
 import type { Engine } from '../engine/Engine';
 import type { TodKey, ViewState } from '../engine/config';
 import { TOD } from '../engine/timeOfDay';
@@ -48,6 +48,7 @@ export function Panel({ engine, view, coneRef, route }: Props) {
   const unit = dong && route.ho ? dong.units.find((u) => u[0] === route.ho) : undefined;
   const type = data && unit ? data.types[unit[2]] : undefined;
   const planPath = type ? DEV_PLANS[complex.id]?.[type.name] : undefined;
+  const unitGlb = type ? DEV_UNITS[complex.id]?.[type.name] : undefined;
 
   // 주소에 없는 동·호는 한 단계 위로
   useEffect(() => {
@@ -72,7 +73,7 @@ export function Panel({ engine, view, coneRef, route }: Props) {
         .then(async (p) => {
           setPlan(p);
           if (r.tod) engine.setTod(r.tod);
-          await engine.enterPlan(p, { label: '', maxFloor: dong!.maxFloor }, unit![1], r.spot);
+          await engine.enterPlan(p, { label: '', maxFloor: dong!.maxFloor }, unit![1], r.spot, unitGlb);
         })
         .catch((e: Error) => {
           setPlanErr(e.message);
@@ -82,7 +83,7 @@ export function Panel({ engine, view, coneRef, route }: Props) {
     } else if (!route.inside && view.mode === 'int' && view.plan) {
       engine.exit();
     }
-  }, [wantIn, route.inside, view.mode, view.busy, view.plan, planPath, dong, unit, engine]);
+  }, [wantIn, route.inside, view.mode, view.busy, view.plan, planPath, unitGlb, dong, unit, engine]);
 
   /* ---------- 엔진 → 주소: 실내에서 바꾼 층·지점·시간대 (replace) ---------- */
   useEffect(() => {
