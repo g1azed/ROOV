@@ -83,6 +83,31 @@ export const DEV_UNITS: Record<string, Record<string, { glb: string; lightmap?: 
     }
   : {};
 
+/**
+ * 실제 단지 근사 배치 매스 GLB (scripts/data/site-osm.mjs → assets-src/site-mass). 동 윤곽은 OpenStreetMap(ODbL).
+ * 출처 표시 방식을 정하기 전이라 asset-pipeline/private/에 두고 개발 서버에서만 읽는다. 없으면 "단지 배치 준비 중".
+ */
+export const DEV_SITES: Record<string, string> = import.meta.env.DEV
+  ? { 'wirye-a1-5': '/asset-pipeline/private/wirye-a1-5/site/wirye-a1-5-site-mass/wirye-a1-5-site-mass.glb' }
+  : {};
+
+/** 호 번호에서 라인 (호 = 층 + 라인, 예: 2302 → 02) */
+export const lineOf = (u: ComplexData['dongs'][number]['units'][number]) => u[0].slice(String(u[1]).length);
+
+/**
+ * 화면에 보여 줄 동·호: 평면이 준비된 타입(DEV_PLANS)의 호만 남기고, 그런 호가 없는 라인·동은 뺀다.
+ * 평면 타입을 DEV_PLANS에 추가하면 그 호도 자동으로 나타난다.
+ */
+export function shownDongs(d: ComplexData): ComplexData['dongs'] {
+  const types = new Set(Object.keys(DEV_PLANS[d.id] ?? {}));
+  return d.dongs
+    .map((dg) => {
+      const units = dg.units.filter((u) => types.has(d.types[u[2]].name));
+      return { ...dg, units, lines: dg.lines.filter((l) => units.some((u) => lineOf(u) === l)) };
+    })
+    .filter((dg) => dg.units.length > 0);
+}
+
 export async function loadPlan(path: string) {
   const r = await fetch(path);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);

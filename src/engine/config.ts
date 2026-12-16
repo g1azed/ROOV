@@ -51,7 +51,11 @@ export interface ViewState {
   busy: boolean;
   /** 실제 평면으로 들어가 있을 때 (없으면 가상 단지 세대) */
   plan: PlanView | null;
+  /** 단지 화면 배경: 가상 데모 단지 / 실제 단지 근사 배치 매스 / 배치 준비 중(빈 땅) */
+  backdrop: Backdrop;
 }
+
+export type Backdrop = 'demo' | 'site' | 'empty';
 
 export interface PlanView {
   id: string;

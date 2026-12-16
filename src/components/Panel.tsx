@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { COMPLEXES, DEV_PLANS, DEV_UNITS, REGION, loadComplex, loadPlan, type ComplexData } from '../data/complexes';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { COMPLEXES, DEV_PLANS, DEV_SITES, DEV_UNITS, REGION, lineOf, loadComplex, loadPlan, shownDongs, type ComplexData } from '../data/complexes';
 import type { Engine } from '../engine/Engine';
 import type { TodKey, ViewState } from '../engine/config';
 import { TOD } from '../engine/timeOfDay';
@@ -16,17 +16,20 @@ interface Props {
   view: ViewState;
   coneRef: RefObject<SVGPathElement | null>;
   route: ComplexRoute;
+  /** 3D 매스에서 동을 눌렀을 때 부를 함수를 여기에 넣는다 (엔진 콜백은 한 번만 만들어지므로) */
+  pickDongRef: RefObject<((dong: string) => void) | null>;
 }
 
 const dongNo = (id: string) => id.replace('동', '');
 
-export function Panel({ engine, view, coneRef, route }: Props) {
+export function Panel({ engine, view, coneRef, route, pickDongRef }: Props) {
   const ref = useRef<HTMLElement>(null);
   const complex = COMPLEXES.find((c) => c.id === route.id)!;
   const [plan, setPlan] = useState<PlanJSON | null>(null);
   const inPlan = view.mode === 'int' && !!view.plan && !!plan;
   // 가상 세대 안에 있는 동안은 데모 단지 패널을 유지
-  const demo = !inPlan && (complex.kind === 'demo' || view.mode === 'int');
+  // (실제 평면 세대에 있는데 평면 JSON이 아직 없을 때는 데모 패널을 그리지 않는다: 지점 번호가 달라서)
+  const demo = !inPlan && (complex.kind === 'demo' || (view.mode === 'int' && !view.plan));
 
   /* ---------- 실제 단지 데이터 ---------- */
   const [data, setData] = useState<ComplexData | null>(null);
@@ -44,11 +47,33 @@ export function Panel({ engine, view, coneRef, route }: Props) {
     };
   }, [complex]);
 
-  const dong = data && route.dong ? data.dongs.find((d) => dongNo(d.id) === route.dong) : undefined;
+  // 평면이 없는 호·동은 화면에 내지 않는다 (주소로 와도 한 단계 위로)
+  const dongs = useMemo(() => (data ? shownDongs(data) : []), [data]);
+  const dong = route.dong ? dongs.find((d) => dongNo(d.id) === route.dong) : undefined;
   const unit = dong && route.ho ? dong.units.find((u) => u[0] === route.ho) : undefined;
   const type = data && unit ? data.types[unit[2]] : undefined;
   const planPath = type ? DEV_PLANS[complex.id]?.[type.name] : undefined;
   const unitGlb = type ? DEV_UNITS[complex.id]?.[type.name] : undefined;
+
+  // 단지 화면 배경: 데모는 가상 단지, 실제 단지는 근사 배치 매스(없으면 배치 준비 중)
+  useEffect(() => {
+    if (complex.kind === 'demo') engine.setBackdrop('demo');
+    else if (DEV_SITES[complex.id]) engine.setBackdrop('site', DEV_SITES[complex.id]);
+    else engine.setBackdrop('empty');
+  }, [complex, engine]);
+
+  // 고른 동·호(층)를 매스에 강조
+  useEffect(() => {
+    if (view.backdrop === 'site') engine.focusSite(dong ? dongNo(dong.id) : null, unit?.[1] ?? null);
+  }, [engine, view.backdrop, dong, unit]);
+
+  useEffect(() => engine.setSelectableDongs(dongs.map((d) => dongNo(d.id))), [engine, dongs]);
+
+  // 매스에서 동을 누르면 그 동으로 (3D 세대가 준비된 동만)
+  pickDongRef.current = (no: string) => {
+    if (!dongs.some((d) => dongNo(d.id) === no) || no === route.dong) return;
+    navigate({ page: 'complex', id: route.id, dong: no }, { replace: !!route.dong });
+  };
 
   // 주소에 없는 동·호는 한 단계 위로
   useEffect(() => {
@@ -90,8 +115,8 @@ export function Panel({ engine, view, coneRef, route }: Props) {
     if (!inPlan || view.busy || !route.inside || !dong || !route.ho) return;
     // 같은 라인 다른 층 = 다른 호
     const cur = dong.units.find((u) => u[0] === route.ho);
-    const line = cur ? route.ho.slice(String(cur[1]).length) : '';
-    const ho = dong.units.find((u) => u[1] === view.floor && u[0].slice(String(u[1]).length) === line)?.[0] ?? route.ho;
+    const line = cur ? lineOf(cur) : '';
+    const ho = dong.units.find((u) => u[1] === view.floor && lineOf(u) === line)?.[0] ?? route.ho;
     const spot = engine.spots[view.spot]?.n;
     if (ho !== route.ho || spot !== route.spot || view.tod !== route.tod)
       navigate({ ...route, ho, spot, tod: view.tod }, { replace: true });
@@ -146,6 +171,7 @@ export function Panel({ engine, view, coneRef, route }: Props) {
         ) : (
           <RealComplexPanel
             data={data}
+            dongs={dongs}
             route={route}
             busy={view.busy || entering.current}
             planPath={planPath}
