@@ -14,6 +14,8 @@ export interface UnitModel {
   lights: THREE.PointLight[];
   /** 세대 바운딩 크기 [x, z] (m) */
   size: [number, number];
+  /** 라이트맵을 쓰는 재질 (GLB 세대). 시간대마다 세기를 바꾼다 */
+  lightMapped?: THREE.MeshStandardMaterial[];
 }
 
 let floorC: HTMLCanvasElement | null = null;

@@ -7,6 +7,8 @@ import { backTex, cityTex, facadeTex, labelCanvas, lawnCanvas, paverCanvas } fro
 import { PI, rnd } from './util';
 
 export interface Exterior {
+  /** 가상 데모 단지 전체 (실제 단지를 볼 때는 숨긴다) */
+  root: THREE.Group;
   /** 동 본체 메시 (세대 선택 레이캐스트 대상) */
   buildings: THREE.Mesh[];
   /** 조망 분석 시 시선을 가리는 물체 */
@@ -16,7 +18,9 @@ export interface Exterior {
   cityMat: THREE.MeshLambertMaterial;
 }
 
-export function buildExterior(S: THREE.Scene): Exterior {
+export function buildExterior(scene: THREE.Scene): Exterior {
+  const S = new THREE.Group();
+  scene.add(S);
   const lawn = lawnCanvas();
   const paver = paverCanvas();
 
@@ -179,7 +183,7 @@ export function buildExterior(S: THREE.Scene): Exterior {
     },
   );
 
-  return { buildings, blockers: [...buildings, city, treeM], facadeMats: [facMat, backMat], cityMat };
+  return { root: S, buildings, blockers: [...buildings, city, treeM], facadeMats: [facMat, backMat], cityMat };
 }
 
 /** 선택/호버 세대를 입면 위에 표시하는 평면 */

@@ -3,15 +3,17 @@ import { computeScores } from './analysis';
 import { cvs } from './canvas';
 import {
   BW, D, DONGS, EYE, FH, FL, LINES, LX, TY,
-  type PlanView, type TodKey, type UnitType, type ViewScore, type ViewState, unitNo,
+  type Backdrop, type PlanView, type TodKey, type UnitType, type ViewScore, type ViewState, unitNo,
 } from './config';
 import { buildExterior, makeHighlight, type Exterior } from './exterior';
 import { LAYOUTS, type Spot } from './interior/layouts';
 import { buildPlanUnit, planSpots, type PlanJSON } from './interior/plan';
+import { loadUnitGlb, type UnitGlbSrc } from './interior/unitGlb';
 import { getMaterials } from './interior/materials';
 import { buildUnit, disposeUnit, type UnitModel } from './interior/unit';
 import { stdMats } from './materials';
 import { loadModels } from './models';
+import { loadSite, SITE_FH, type Site } from './site';
 import { TOD } from './timeOfDay';
 import { clamp, ease } from './util';
 
@@ -28,6 +30,8 @@ export interface EngineCallbacks {
   onHover(info: HoverInfo | null): void;
   /** 실내에서 매 프레임 시선 갱신 (평면도 시야 부채꼴). px,pz = 세대 로컬 좌표 */
   onLook(px: number, pz: number, yaw: number): void;
+  /** 실제 단지 매스에서 동을 눌렀을 때 (동 번호, 예: 1705) */
+  onPickDong?(dong: string): void;
   /** 전환 페이드. on=true면 어두워지고 완료되면 resolve */
   fade(on: boolean): Promise<void>;
   onReady?(): void;
@@ -48,7 +52,7 @@ void main(){float h=clamp(p.y*1.7+.06,0.,1.);gl_FragColor=vec4(mix(bot,top,pow(h
 }`;
 
 export class Engine {
-  readonly state: ViewState = { dong: 1, line: 0, floor: 18, mode: 'ext', tod: 'day', spot: 2, busy: false, plan: null };
+  readonly state: ViewState = { dong: 1, line: 0, floor: 18, mode: 'ext', tod: 'day', spot: 2, busy: false, plan: null, backdrop: 'demo' };
   /** 실제 평면 세대를 띄우는 자리: 가상 단지 동쪽 빈터. 창밖은 가상 풍경 (근사 풍경은 3단계) */
   static readonly PLAN_SITE = new THREE.Vector3(70, 0, 40);
 
@@ -63,6 +67,13 @@ export class Engine {
   private hl = makeHighlight(0x1f5eff, 0.6);
   private hv = makeHighlight(0xffffff, 0.45);
   private unit: UnitModel | null = null;
+  private site: Site | null = null;
+  private siteFocus: { dong: string | null; floor: number | null } = { dong: null, floor: null };
+  /** 실제 단지용 빈 땅 (데모 단지의 잔디·도로 대신) */
+  private bare = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000), new THREE.MeshLambertMaterial({ color: 0xc9ccc6 }));
+  private backdropReq = 0;
+  /** 매스에서 고를 수 있는 동 (3D 세대가 준비된 동) */
+  private selectable = new Set<string>();
   private planSpots: Spot[] | null = null;
   private scoreCache = new Map<string, ViewScore[]>();
 
@@ -102,6 +113,10 @@ export class Engine {
     this.hv.visible = false;
 
     this.ext = buildExterior(this.S);
+    this.bare.rotation.x = -Math.PI / 2;
+    this.bare.receiveShadow = true;
+    this.bare.visible = false;
+    this.S.add(this.bare);
     getMaterials(); // 실내 재질 미리 생성 (첫 입장 지연 감소)
 
     this.aimOrbit();
@@ -140,11 +155,67 @@ export class Engine {
 
   select(dong: number, line: number, floor: number) {
     // 진입·퇴장 전환 중이나 실내에선 무시: 날아간 세대와 들어간 세대가 어긋나지 않도록
-    if (this.state.busy || this.state.mode !== 'ext') return;
+    if (this.state.busy || this.state.mode !== 'ext' || this.state.backdrop !== 'demo') return;
     Object.assign(this.state, { dong, line, floor: clamp(floor, 1, FL) });
     this.aimOrbit();
     this.placeHighlight(this.hl, dong, line, this.state.floor);
     this.emit();
+  }
+
+  /**
+   * 단지 화면 배경을 바꾼다. 실제 단지는 근사 배치 매스(site), 매스 데이터가 없으면 빈 땅(empty).
+   * 가상 데모 단지를 실제 단지 뒤에 쓰지 않는다 (docs/mvp-plan.md Q2).
+   */
+  async setBackdrop(kind: Backdrop, src?: string) {
+    const req = ++this.backdropReq;
+    let site: Site | null = null;
+    if (kind === 'site') {
+      try {
+        site = await loadSite(src!);
+      } catch (e) {
+        console.warn('[site] 배치 매스 로드 실패, 배치 준비 중으로 표시', e);
+        kind = 'empty';
+      }
+      if (req !== this.backdropReq) return site?.dispose();
+    }
+    this.site?.dispose();
+    this.site = site;
+    if (site) this.S.add(site.group);
+    this.state.backdrop = kind;
+    this.siteFocus = { dong: null, floor: null };
+    site?.focus(null, null);
+    this.showBackdrop();
+    // 실제 단지(약 300m)는 단지 전체가 들어오게 멀리서 시작
+    this.orb.r = kind === 'site' ? 380 : 250;
+    if (this.state.mode === 'ext') {
+      this.aimOrbit();
+      this.orbT.copy(this.orbGoal);
+    }
+    this.emit();
+  }
+
+  /** 매스에서 고를 수 있는 동 번호. 나머지는 툴팁에 "3D 세대 준비 중" */
+  setSelectableDongs(ids: string[]) {
+    this.selectable = new Set(ids);
+  }
+
+  /** 실제 단지 매스에서 동·층 강조 + 카메라 */
+  focusSite(dong: string | null, floor: number | null) {
+    this.siteFocus = { dong, floor };
+    this.site?.focus(dong, floor);
+    if (this.state.mode === 'ext' && !this.flying) this.aimOrbit();
+  }
+
+  /** 단지 화면 배경 보이기 (실내에선 창밖용으로 데모 단지를 쓴다: 근사 풍경은 3단계) */
+  private showBackdrop() {
+    const demo = this.state.backdrop === 'demo' || this.state.mode === 'int';
+    this.ext.root.visible = demo;
+    this.bare.visible = !demo;
+    if (this.site) this.site.group.visible = !demo;
+    this.hl.visible = this.state.mode === 'ext' && this.state.backdrop === 'demo';
+    // 근사 매스는 멀리서 단지 전체를 보므로 안개를 뒤로 민다
+    const fog = this.S.fog as THREE.Fog;
+    [fog.near, fog.far] = demo ? [260, 1350] : [700, 2400];
   }
 
   setTod(k: TodKey) {
@@ -194,22 +265,31 @@ export class Engine {
   }
 
   /** 실제 단지 세대: 평면 JSON으로 빈 세대를 만들어 바로 들어간다 */
-  async enterPlan(plan: PlanJSON, view: Omit<PlanView, 'id' | 'name'>, floor: number, spot = '거실') {
+  async enterPlan(plan: PlanJSON, view: Omit<PlanView, 'id' | 'name'>, floor: number, spot = '거실', glb?: UnitGlbSrc) {
     if (this.state.mode !== 'ext' || this.state.busy) return;
     this.setBusy(true);
     this.hv.visible = false;
     this.cb.onHover(null);
-    await this.cb.fade(true);
+    // GLB 세대가 있으면 페이드 동안 불러오고, 실패하면 평면 JSON으로 만든 절차적 세대
+    const [, model] = await Promise.all([
+      this.cb.fade(true),
+      glb
+        ? loadUnitGlb(glb, plan).catch((e) => {
+            console.warn('[unit] 세대 GLB 로드 실패, 절차적 세대 사용', e);
+            return null;
+          })
+        : null,
+    ]);
     if (this.unit) disposeUnit(this.unit);
-    this.unit = buildPlanUnit(plan);
+    this.unit = model ?? buildPlanUnit(plan);
     this.planSpots = planSpots(plan);
     this.state.plan = { id: plan.id, name: plan.name, ...view };
     this.state.floor = clamp(floor, 1, view.maxFloor);
     this.unit.group.position.copy(this.planOrigin());
     this.S.add(this.unit.group);
     this.state.mode = 'int';
+    this.showBackdrop();
     this.applyTod();
-    this.hl.visible = false;
     const at = (n: string) => this.planSpots!.findIndex((x) => x.n === n);
     this.state.spot = Math.max(0, at(spot) >= 0 ? at(spot) : at('거실'));
     this.goSpot(this.state.spot, true);
@@ -232,7 +312,7 @@ export class Engine {
     this.cam.updateProjectionMatrix();
     this.aimOrbit();
     this.orbT.copy(this.orbGoal);
-    this.hl.visible = true;
+    this.showBackdrop();
     this.placeHighlight(this.hl, this.state.dong, this.state.line, this.state.floor);
     this.emit();
     await this.cb.fade(false);
@@ -323,6 +403,15 @@ export class Engine {
   }
 
   private aimOrbit() {
+    if (this.state.backdrop !== 'demo') {
+      const d = this.site && this.siteFocus.dong ? this.site.dongs.get(this.siteFocus.dong) : undefined;
+      const b = d?.box ?? this.site?.box;
+      if (!b) return void this.orbGoal.set(0, 10, 0);
+      const c = b.getCenter(new THREE.Vector3());
+      const f = this.siteFocus.floor;
+      this.orbGoal.set(c.x, d ? clamp(f ? (f - 1) * SITE_FH : c.y, 12, 55) : 15, c.z);
+      return;
+    }
     const d = DONGS[this.state.dong];
     this.orbGoal.set(d.x, clamp((this.state.floor - 1) * FH, 12, 55), d.z);
   }
@@ -373,6 +462,7 @@ export class Engine {
     this.ext.facadeMats.forEach((m) => (m.emissiveIntensity = p.windowGlow));
     this.ext.cityMat.emissiveIntensity = p.windowGlow * 0.9;
     this.unit?.lights.forEach((l) => (l.intensity = p.lamp));
+    this.unit?.lightMapped?.forEach((m) => (m.lightMapIntensity = p.lightMap));
     const m = getMaterials();
     m.ceil.emissiveIntensity = p.ceilingGlow;
     stdMats.forEach((s) => {
@@ -388,7 +478,7 @@ export class Engine {
     const c = inside
       ? this.unit!.group.position.clone().add(new THREE.Vector3(this.unit!.size[0] / 2, 1, this.unit!.size[1] / 2))
       : new THREE.Vector3(this.orbT.x, 0, this.orbT.z);
-    const e = inside ? 9 : 170;
+    const e = inside ? 9 : this.state.backdrop === 'site' ? 230 : 170;
     const far = inside ? 90 : 700;
     this.sun.target.position.copy(c);
     this.sun.position.copy(c).addScaledVector(dir, far * 0.6);
@@ -447,10 +537,22 @@ export class Engine {
 
   /* ---------- 입력 ---------- */
 
-  private hitUnit(e: PointerEvent) {
+  private aimRay(e: PointerEvent) {
     const r = this.canvas.getBoundingClientRect();
     this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(this.ndc, this.cam);
+  }
+
+  /** 실제 단지 매스에서 마우스 아래 동 번호 */
+  private hitDong(e: PointerEvent): string | null {
+    if (!this.site || this.state.backdrop !== 'site') return null;
+    this.aimRay(e);
+    return (this.ray.intersectObjects(this.site.pickables, false)[0]?.object.userData.dong as string | undefined) ?? null;
+  }
+
+  private hitUnit(e: PointerEvent) {
+    if (this.state.backdrop !== 'demo') return null;
+    this.aimRay(e);
     const h = this.ray.intersectObjects(this.ext.buildings, false)[0];
     if (!h) return null;
     const dong = h.object.userData.dong as number;
@@ -468,6 +570,7 @@ export class Engine {
     };
     const hideHover = () => {
       this.hv.visible = false;
+      this.site?.hover(null);
       this.cb.onHover(null);
     };
     on('pointerdown', (e) => {
@@ -493,6 +596,13 @@ export class Engine {
         return;
       }
       if (this.state.mode !== 'ext' || this.flying || e.pointerType === 'touch') return;
+      if (this.state.backdrop === 'site') {
+        const d = this.hitDong(e);
+        if (!d) return hideHover();
+        this.site!.hover(d);
+        this.cb.onHover({ label: this.selectable.has(d) ? `${d}동` : `${d}동 · 3D 세대 준비 중`, x: e.clientX, y: e.clientY });
+        return;
+      }
       const h = this.hitUnit(e);
       if (!h) return hideHover();
       this.placeHighlight(this.hv, h.dong, h.line, h.floor);
@@ -501,6 +611,8 @@ export class Engine {
     });
     on('pointerup', (e) => {
       if (this.drag && this.drag.moved < 6 && this.state.mode === 'ext' && !this.flying) {
+        const d = this.hitDong(e);
+        if (d && this.selectable.has(d)) this.cb.onPickDong?.(d);
         const h = this.hitUnit(e);
         if (h) this.select(h.dong, h.line, h.floor);
       }
