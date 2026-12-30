@@ -2,7 +2,8 @@
 // 수집한 호 목록(data/raw/<id>/units.json)을 웹이 읽는 공개 데이터로 내보낸다.
 // 사용: node scripts/data/export-complex.mjs <complexId>   (먼저 units-by-type.mjs로 수집)
 // 출력: public/data/complexes/<id>.json
-// 공개 데이터(건축물대장)와 공고의 타입명·세대수만 담는다. 평면도에서 나온 값은 넣지 않는다.
+// 공개 데이터(건축물대장)와 공고의 타입명·세대수만 담는다. 평면도에서 나온 값은 넣지 않는다
+// (예외: 라인별 좌우 반전 여부 mirror. 도면이나 치수는 담지 않는다).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,10 +31,16 @@ for (const u of units) {
   d.push([u.ho, u.floor, typeList.indexOf(u.area)]);
   dongMap.set(u.dong, d);
 }
+// 타입별 반전 라인 → 동별 { 타입: 라인[] }
+const mirrorOf = (dong) => {
+  const m = Object.entries(c.mirrorLines ?? {}).filter(([, d]) => d[dong]).map(([type, d]) => [type, d[dong]]);
+  return m.length ? { mirror: Object.fromEntries(m) } : {};
+};
 const dongs = [...dongMap].map(([dong, us]) => ({
   id: dong,
   lines: [...new Set(us.map((u) => u[0].slice(-2)))].sort(),
   maxFloor: Math.max(...us.map((u) => u[1])),
+  ...mirrorOf(dong),
   units: us,
 }));
 
