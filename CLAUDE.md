@@ -59,6 +59,12 @@ src/
 - Codex 실행은 `scripts/codex.sh` (PATH에 없으면 ChatGPT 앱 번들 CLI 사용). 번들 CLI에는 `mcp-server`가 없어 MCP 대신 `codex exec`로 연결한다.
 - Codex가 `src/**`를 고치지 않게 한다. 코드 변경 요청은 Codex 결과 보고의 "개발자에게 요청"으로 받는다.
 
+## 브랜치 규칙 (디자인 작업)
+
+- `design/combine`은 디자인 커밋을 모아 두는 상시 브랜치다. main에 머지한 뒤에도 로컬·원격 모두 **삭제하지 않는다**.
+- 디자인 관련 작업은 매번 이 순서로 한다: 최신 `main`에서 작업 브랜치 생성 → `design/combine`에 머지 → `design/combine`을 `main`에 머지.
+- 디자인 커밋이 두 브랜치에 같은 커밋으로 남도록 스쿼시·리베이스 없이 일반 머지로 합친다.
+
 ## 데이터 흐름
 
 - Engine이 뷰 상태의 원본을 가진다. 바뀔 때마다 `onChange(state)`로 React에 알림 → App의 `view` state.

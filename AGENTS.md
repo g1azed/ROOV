@@ -9,6 +9,8 @@
 - `src/**`, `package.json`, 설정 파일, `CLAUDE.md`, `AGENTS.md`, `asset-spec.md`는 수정하지 않는다. 엔진에 로더를 붙이거나 배치하는 일은 Claude Code가 한다.
   코드 쪽 변경이 필요하면 결과 보고의 "개발자에게 요청" 항목에 적는다.
 - 커밋·푸시하지 않는다. 작업 결과는 파일로 남기고 보고만 한다.
+- 디자인 작업 브랜치는 Claude Code가 관리한다: `main`에서 작업 브랜치 생성 → `design/combine` 머지 → `main` 머지.
+  Codex는 브랜치를 만들거나 바꾸거나 지우지 않고, 지금 체크아웃된 브랜치에서 작업한다. `design/combine`은 삭제하지 않는 상시 브랜치다.
 - 형상과 재질은 Blender Python으로 절차적으로 만드는 것이 기본이다. 외부 모델·텍스처는 CC0 또는 웹 배포가 허용된 라이선스만 쓰고,
   출처·라이선스를 `asset-pipeline/LICENSES.md`에 기록한다. 출처를 모르는 파일은 쓰지 않는다.
 
