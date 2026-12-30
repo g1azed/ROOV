@@ -18,6 +18,8 @@ export interface TodPreset {
   windowGlow: number;
   /** 실내 천장 조명 */
   lamp: number;
+  /** 세대 GLB 라이트맵(낮에 구운 한 장) 세기 */
+  lightMap: number;
   ceilingGlow: number;
   env: number;
   exposure: number;
@@ -29,18 +31,18 @@ export const TOD: Record<TodKey, TodPreset> = {
     label: '낮', top: 0x5b98d7, bot: 0xd5e6f2, gnd: 0xa29d90, fog: 0xd2e2ee,
     sun: 0xfff1dc, sunIntensity: 7, sunPos: [70, 150, 230],
     hemiSky: 0xe6eef5, hemiGround: 0x8a8576, hemiIntensity: 1.15,
-    windowGlow: 0, lamp: 0.8, ceilingGlow: 0.3, env: 0.65, exposure: 0.92,
+    windowGlow: 0, lamp: 0.8, lightMap: 1, ceilingGlow: 0.3, env: 0.65, exposure: 0.92,
   },
   dusk: {
     label: '노을', top: 0x33416f, bot: 0xf2a16a, gnd: 0x5a4844, fog: 0xd89a78,
     sun: 0xffa060, sunIntensity: 6.9, sunPos: [-300, 60, 170],
     hemiSky: 0xffc9a0, hemiGround: 0x4a3a40, hemiIntensity: 1,
-    windowGlow: 0.6, lamp: 3.1, ceilingGlow: 0.22, env: 0.6, exposure: 1.05,
+    windowGlow: 0.6, lamp: 3.1, lightMap: 0.45, ceilingGlow: 0.22, env: 0.6, exposure: 1.05,
   },
   night: {
     label: '밤', top: 0x04070e, bot: 0x18233a, gnd: 0x0c0e14, fog: 0x121a29,
     sun: 0x9db2ff, sunIntensity: 0.8, sunPos: [120, 220, -80],
     hemiSky: 0x3a4c78, hemiGround: 0x0c0e14, hemiIntensity: 0.55,
-    windowGlow: 1.1, lamp: 4.7, ceilingGlow: 0.1, env: 0.18, exposure: 1.15,
+    windowGlow: 1.1, lamp: 4.7, lightMap: 0.08, ceilingGlow: 0.1, env: 0.18, exposure: 1.15,
   },
 };

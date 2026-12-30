@@ -26,6 +26,7 @@ function Viewer({ route }: { route: ComplexRoute }) {
   const [engine, setEngine] = useState<Engine | null>(null);
   const [view, setView] = useState<ViewState | null>(null);
   const [ready, setReady] = useState(false);
+  const pickDongRef = useRef<((dong: string) => void) | null>(null);
 
   // 엔진 생성/해제. 캔버스는 엔진마다 새로 만든다 (StrictMode 이중 마운트 대응)
   useEffect(() => {
@@ -52,6 +53,7 @@ function Viewer({ route }: { route: ComplexRoute }) {
           setTimeout(resolve, 370);
         }),
       onReady: () => setReady(true),
+      onPickDong: (d) => pickDongRef.current?.(d),
     });
     setEngine(e);
     setView({ ...e.state });
@@ -79,12 +81,25 @@ function Viewer({ route }: { route: ComplexRoute }) {
     <>
       {!ready && <div id="loading">3D 단지를 불러오는 중…</div>}
       <div ref={hostRef} />
-      {engine && view && <Panel engine={engine} view={view} coneRef={coneRef} route={route} />}
+      {engine && view && <Panel engine={engine} view={view} coneRef={coneRef} route={route} pickDongRef={pickDongRef} />}
       <div className="zoom">
         <button aria-label="확대" onClick={() => engine?.zoom(0.85)}>+</button>
         <button aria-label="축소" onClick={() => engine?.zoom(1.18)}>−</button>
       </div>
-      <div id="hint">{ext ? '드래그로 회전 · 휠로 확대 · 건물 창을 눌러 세대 선택' : '드래그로 둘러보기 · 평면도의 점을 눌러 이동'}</div>
+      <div id="hint">
+        {!ext
+          ? '드래그로 둘러보기 · 평면도의 점을 눌러 이동'
+          : view?.backdrop === 'site'
+            ? '드래그로 회전 · 휠로 확대 · 건물을 눌러 동 선택'
+            : '드래그로 회전 · 휠로 확대 · 건물 창을 눌러 세대 선택'}
+      </div>
+      {ext && view?.backdrop === 'site' && (
+        <div className="siteBadge">
+          <b>근사 배치 · 외관 아님</b>
+          <span>동 윤곽 © OpenStreetMap contributors</span>
+        </div>
+      )}
+      {ext && view?.backdrop === 'empty' && <div className="siteBadge"><b>단지 배치 준비 중</b></div>}
       <div id="tip" ref={tipRef} />
       <div id="fade" ref={fadeRef} />
     </>

@@ -182,6 +182,22 @@ const WET = new Set(['bath1', 'bath2']);
 const HARD = new Set(['entrance', 'balcony', 'shelter', 'laundry', 'ac']);
 
 /** 평면 JSON으로 빈 세대를 만든다. 그룹 원점 = 평면 좌표 (0, 0) */
+/** 조명: 사람이 머무는 방마다 천장 LED 하나 (밤·노을용 실시간 광원). GLB 세대에도 쓴다 */
+export function roomLights(plan: PlanJSON, g: THREE.Group, ceil = CEIL): THREE.PointLight[] {
+  const m = getMaterials();
+  const lights: THREE.PointLight[] = [];
+  for (const r of plan.rooms) {
+    if (r.id.startsWith('ps') || r.id === 'ac' || polyArea(r.polygon) < 2.2) continue;
+    const [x, z] = roomCenter(r);
+    const l = new THREE.PointLight(0xffd2a0, 1, 7, 1.6);
+    l.position.set(x, ceil - 0.15, z);
+    g.add(l);
+    lights.push(l);
+    cyl(g, 0.06, 0.008, m.led, x, ceil - 0.008, z);
+  }
+  return lights;
+}
+
 export function buildPlanUnit(plan: PlanJSON): UnitModel {
   const m = getMaterials();
   const g = new THREE.Group();
@@ -218,16 +234,7 @@ export function buildPlanUnit(plan: PlanJSON): UnitModel {
     else wall(g, s.c, s.a, s.c, s.b, gs);
   }
 
-  // 조명: 사람이 머무는 방마다 하나
-  for (const r of plan.rooms) {
-    if (r.id.startsWith('ps') || r.id === 'ac' || polyArea(r.polygon) < 2.2) continue;
-    const [x, z] = roomCenter(r);
-    const l = new THREE.PointLight(0xffd2a0, 1, 7, 1.6);
-    l.position.set(x, 2.15, z);
-    g.add(l);
-    lights.push(l);
-    cyl(g, 0.06, 0.008, m.led, x, CEIL - 0.008, z);
-  }
+  lights.push(...roomLights(plan, g));
 
   const noShadow = new Set<THREE.Material>([m.glass, m.led]);
   g.traverse((o) => {
