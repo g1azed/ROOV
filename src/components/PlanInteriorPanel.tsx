@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 import type { Engine } from '../engine/Engine';
 import type { ViewState } from '../engine/config';
 import { pyeong } from '../engine/config';
+import { facingName } from '../engine/solar';
 import { inside, polyArea, type PlanJSON } from '../engine/interior/plan';
 import { PlanFloorPlan } from './PlanFloorPlan';
 
@@ -26,6 +27,7 @@ export function PlanInteriorPanel({ engine, view, plan, coneRef, label, onExit }
     <section>
       <p className="uTitle">{label}</p>
       <p className="sub">{plan.name} · 빈 집 · 평면도 치수 기반 미리보기</p>
+      {pv.azimuth !== undefined && <p className="sub">주 창 {facingName(pv.azimuth)} (방위 {Math.round(pv.azimuth)}°)</p>}
 
       <div className="lbl">같은 라인 다른 층</div>
       <div className="floorSw">
@@ -54,7 +56,7 @@ export function PlanInteriorPanel({ engine, view, plan, coneRef, label, onExit }
         </div>
       )}
       <p className="note">
-        {plan.reviewStatus === 'pending' ? '평면 치수 검수 전입니다. ' : ''}창밖은 가상 풍경이며 실제 조망과 다릅니다. 가구는 아직 없습니다.
+        {plan.reviewStatus === 'pending' ? '평면 치수 검수 전입니다. ' : ''}{view.backdrop === 'site' ? '창밖은 실제 건물 위치·층수로 만든 근사 풍경이며 실제 조망과 다를 수 있습니다.' : '창밖 풍경은 준비 중입니다.'} 가구는 아직 없습니다.
       </p>
       <button className="ghost" disabled={view.busy} onClick={onExit}>← 단지로 나가기</button>
     </section>

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { COMPLEXES, DEV_PLANS, REGION, loadComplex, loadPlan, type ComplexData } from '../data/complexes';
+import { COMPLEXES, DEV_PLANS, REGION, loadComplex, loadPlan, loadSite, type ComplexData } from '../data/complexes';
 import type { Engine } from '../engine/Engine';
 import type { TodKey, ViewState } from '../engine/config';
+import type { SiteData } from '../engine/surroundings';
 import { TOD } from '../engine/timeOfDay';
 import { ExteriorPanel } from './ExteriorPanel';
 import { InteriorPanel } from './InteriorPanel';
 import { RealComplexPanel } from './RealComplexPanel';
 import { PlanInteriorPanel } from './PlanInteriorPanel';
-import type { PlanJSON } from '../engine/interior/plan';
+import { mirrorPlan, type PlanJSON } from '../engine/interior/plan';
+import { SunPanel } from './SunPanel';
 import { Segmented } from './Segmented';
 import { navigate, outside, type ComplexRoute } from '../router';
 
@@ -44,10 +46,31 @@ export function Panel({ engine, view, coneRef, route }: Props) {
     };
   }, [complex]);
 
+  /* ---------- 배경: 가상 단지 / 실제 단지 근사 풍경 ---------- */
+  // undefined = 받는 중, null = 풍경 데이터 없음
+  const [site, setSite] = useState<SiteData | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    setSite(undefined);
+    if (complex.kind === 'real') loadSite(complex.id).then((s) => alive && setSite(s));
+    return () => {
+      alive = false;
+    };
+  }, [complex]);
+  const backdrop = complex.kind === 'demo' ? 'demo' : site?.id === complex.id ? site : 'empty';
+  useEffect(() => {
+    if (view.mode === 'ext' && !view.busy) engine.setBackdrop(backdrop);
+  }, [engine, backdrop, view.mode, view.busy]);
+
   const dong = data && route.dong ? data.dongs.find((d) => dongNo(d.id) === route.dong) : undefined;
   const unit = dong && route.ho ? dong.units.find((u) => u[0] === route.ho) : undefined;
   const type = data && unit ? data.types[unit[2]] : undefined;
   const planPath = type ? DEV_PLANS[complex.id]?.[type.name] : undefined;
+  const mirrored = !!type && !!unit && !!dong?.mirror?.[type.name]?.includes(unit[0].slice(-2));
+
+  useEffect(() => {
+    if (view.mode === 'ext' && view.backdrop === 'site') engine.focusSite(dong ? dongNo(dong.id) : null, unit?.[1] ?? null);
+  }, [engine, view.mode, view.backdrop, dong, unit]);
 
   // 주소에 없는 동·호는 한 단계 위로
   useEffect(() => {
@@ -65,14 +88,17 @@ export function Panel({ engine, view, coneRef, route }: Props) {
   useEffect(() => {
     if (view.busy || entering.current) return;
     if (wantIn && view.mode === 'ext') {
+      // 풍경을 다 받고 배경이 바뀐 뒤에 들어간다
+      if (site === undefined || view.backdrop !== (site ? 'site' : 'empty')) return;
       entering.current = true;
       setPlanErr(null);
       const r = routeRef.current;
       loadPlan(planPath!)
-        .then(async (p) => {
+        .then(async (src) => {
+          const p = mirrored ? mirrorPlan(src) : src;
           setPlan(p);
           if (r.tod) engine.setTod(r.tod);
-          await engine.enterPlan(p, { label: '', maxFloor: dong!.maxFloor }, unit![1], r.spot);
+          await engine.enterPlan(p, { label: '', maxFloor: dong!.maxFloor }, unit![1], { dong: dongNo(dong!.id), line: unit![0].slice(-2) }, r.spot);
         })
         .catch((e: Error) => {
           setPlanErr(e.message);
@@ -82,7 +108,7 @@ export function Panel({ engine, view, coneRef, route }: Props) {
     } else if (!route.inside && view.mode === 'int' && view.plan) {
       engine.exit();
     }
-  }, [wantIn, route.inside, view.mode, view.busy, view.plan, planPath, dong, unit, engine]);
+  }, [wantIn, route.inside, view.mode, view.busy, view.plan, view.backdrop, site, planPath, mirrored, dong, unit, engine]);
 
   /* ---------- 엔진 → 주소: 실내에서 바꾼 층·지점·시간대 (replace) ---------- */
   useEffect(() => {
@@ -147,6 +173,7 @@ export function Panel({ engine, view, coneRef, route }: Props) {
             data={data}
             route={route}
             busy={view.busy || entering.current}
+            backdrop={view.backdrop}
             planPath={planPath}
             planErr={planErr}
           />
@@ -163,6 +190,7 @@ export function Panel({ engine, view, coneRef, route }: Props) {
         value={view.tod}
         onChange={(k) => engine.setTod(k)}
       />
+      {!demo && view.backdrop === 'site' && <SunPanel engine={engine} view={view} />}
       {demo && <p className="note">평면·치수·조망은 가상 단지 기준 예시입니다.</p>}
     </aside>
   );

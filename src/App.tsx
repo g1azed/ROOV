@@ -23,6 +23,8 @@ function Viewer({ route }: { route: ComplexRoute }) {
   const fadeRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const coneRef = useRef<SVGPathElement>(null);
+  const routeRef = useRef(route);
+  routeRef.current = route;
   const [engine, setEngine] = useState<Engine | null>(null);
   const [view, setView] = useState<ViewState | null>(null);
   const [ready, setReady] = useState(false);
@@ -44,6 +46,10 @@ function Viewer({ route }: { route: ComplexRoute }) {
         tip.textContent = h.label;
         tip.style.transform = `translate(${h.x + 14}px,${h.y + 14}px)`;
         tip.style.opacity = '1';
+      },
+      onPickDong: (dong) => {
+        const r = routeRef.current;
+        if (dong !== r.dong) navigate({ page: 'complex', id: r.id, dong }, { replace: !!r.dong });
       },
       onLook: (px, pz, yaw) => updateCone(coneRef.current, px, pz, yaw),
       fade: (on) =>
@@ -75,16 +81,26 @@ function Viewer({ route }: { route: ComplexRoute }) {
   }, [engine, view?.mode]);
 
   const ext = view?.mode !== 'int';
+  const backdrop = view?.backdrop ?? 'demo';
+  const pick = backdrop === 'site' ? ' · 건물을 눌러 동 선택' : backdrop === 'demo' ? ' · 건물 창을 눌러 세대 선택' : '';
   return (
     <>
       {!ready && <div id="loading">3D 단지를 불러오는 중…</div>}
       <div ref={hostRef} />
       {engine && view && <Panel engine={engine} view={view} coneRef={coneRef} route={route} />}
+      {backdrop === 'site' && (
+        <div className="siteBadge">
+          <b>{ext ? '근사 배치 · 외관 아님' : '근사 풍경'}</b>
+          <span>건물 브이월드 · 도로·녹지 © OpenStreetMap contributors</span>
+          <span>지형 Terrain Tiles (SRTM)</span>
+        </div>
+      )}
+      {backdrop === 'empty' && ext && ready && <div className="siteBadge"><b>단지 배치 준비 중</b></div>}
       <div className="zoom">
         <button aria-label="확대" onClick={() => engine?.zoom(0.85)}>+</button>
         <button aria-label="축소" onClick={() => engine?.zoom(1.18)}>−</button>
       </div>
-      <div id="hint">{ext ? '드래그로 회전 · 휠로 확대 · 건물 창을 눌러 세대 선택' : '드래그로 둘러보기 · 평면도의 점을 눌러 이동'}</div>
+      <div id="hint">{ext ? `드래그로 회전 · 휠로 확대${pick}` : '드래그로 둘러보기 · 평면도의 점을 눌러 이동'}</div>
       <div id="tip" ref={tipRef} />
       <div id="fade" ref={fadeRef} />
     </>

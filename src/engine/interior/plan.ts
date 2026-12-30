@@ -47,6 +47,16 @@ export interface PlanJSON {
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
+/** 좌우 반전 평면 (x → W − x). offset은 벽 시작점 기준이라 그대로 둔다 */
+export function mirrorPlan(plan: PlanJSON): PlanJSON {
+  const flip = ([x, z]: Pt): Pt => [r2(plan.extent[0] - x), z];
+  return {
+    ...plan,
+    rooms: plan.rooms.map((r) => ({ ...r, polygon: r.polygon.map(flip) })),
+    openings: plan.openings.map((o) => ({ ...o, wall: [flip(o.wall[0]), flip(o.wall[1])] })),
+  };
+}
+
 /** 개구부의 축·위치·구간 */
 function span(o: PlanOpening) {
   const [[x1, z1], [x2, z2]] = o.wall;

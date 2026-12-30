@@ -11,8 +11,10 @@ import { buildPlanUnit, planSpots, type PlanJSON } from './interior/plan';
 import { getMaterials } from './interior/materials';
 import { buildUnit, disposeUnit, type UnitModel } from './interior/unit';
 import { stdMats } from './materials';
+import { dayOfYear, sunDate, sunPosition, sunRiseSet, sunVector, type SunPosition, type SunTime } from './solar';
+import { buildSurroundings, type SiteData, type Surroundings, type UnitPlace } from './surroundings';
 import { loadModels } from './models';
-import { TOD } from './timeOfDay';
+import { TOD, presetAt, todAt, type TodPreset } from './timeOfDay';
 import { clamp, ease } from './util';
 
 export interface HoverInfo {
@@ -26,6 +28,8 @@ export interface EngineCallbacks {
   onChange(state: ViewState): void;
   /** 단지 화면에서 세대 위에 마우스가 올라갔을 때 */
   onHover(info: HoverInfo | null): void;
+  /** 실제 단지 화면에서 동을 눌렀을 때 (동 번호) */
+  onPickDong?(dong: string): void;
   /** 실내에서 매 프레임 시선 갱신 (평면도 시야 부채꼴). px,pz = 세대 로컬 좌표 */
   onLook(px: number, pz: number, yaw: number): void;
   /** 전환 페이드. on=true면 어두워지고 완료되면 resolve */
@@ -40,6 +44,9 @@ interface Tween {
   done?: () => void;
 }
 
+/** 평면 외벽선(안쪽 면 기준)에서 동 바깥 면까지의 두께(m) */
+const OUTER = 0.25;
+
 const SKY_VERT = 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const SKY_FRAG = `uniform vec3 top;uniform vec3 bot;varying vec3 p;
 void main(){float h=clamp(p.y*1.7+.06,0.,1.);gl_FragColor=vec4(mix(bot,top,pow(h,.65)),1.);
@@ -48,13 +55,11 @@ void main(){float h=clamp(p.y*1.7+.06,0.,1.);gl_FragColor=vec4(mix(bot,top,pow(h
 }`;
 
 export class Engine {
-  readonly state: ViewState = { dong: 1, line: 0, floor: 18, mode: 'ext', tod: 'day', spot: 2, busy: false, plan: null };
-  /** 실제 평면 세대를 띄우는 자리: 가상 단지 동쪽 빈터. 창밖은 가상 풍경 (근사 풍경은 3단계) */
-  static readonly PLAN_SITE = new THREE.Vector3(70, 0, 40);
+  readonly state: ViewState = { dong: 1, line: 0, floor: 18, mode: 'ext', tod: 'day', spot: 2, busy: false, plan: null, backdrop: 'demo', time: { day: dayOfYear(3, 20), min: 14 * 60 } };
 
   private R: THREE.WebGLRenderer;
   private S = new THREE.Scene();
-  private cam = new THREE.PerspectiveCamera(45, 1, 0.06, 3200);
+  private cam = new THREE.PerspectiveCamera(45, 1, 0.06, 12000);
   private sky: THREE.Mesh;
   private skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() } };
   private hemi = new THREE.HemisphereLight(0xffffff, 0x8a8576, 1.4);
@@ -64,6 +69,12 @@ export class Engine {
   private hv = makeHighlight(0xffffff, 0.45);
   private unit: UnitModel | null = null;
   private planSpots: Spot[] | null = null;
+  /** 실제 단지 근사 풍경 (처음 볼 때 만든다) */
+  private site: Surroundings | null = null;
+  private siteDong: string | null = null;
+  private place: UnitPlace | null = null;
+  private sunCache: { time: SunTime; v: SunPosition & { rise: number; set: number } } | null = null;
+  private light: TodPreset = TOD.day;
   private scoreCache = new Map<string, ViewScore[]>();
 
   private orb = { th: 0.62, ph: 0.34, r: 250 };
@@ -140,21 +151,78 @@ export class Engine {
 
   select(dong: number, line: number, floor: number) {
     // 진입·퇴장 전환 중이나 실내에선 무시: 날아간 세대와 들어간 세대가 어긋나지 않도록
-    if (this.state.busy || this.state.mode !== 'ext') return;
+    if (this.state.busy || this.state.mode !== 'ext' || this.state.backdrop !== 'demo') return;
     Object.assign(this.state, { dong, line, floor: clamp(floor, 1, FL) });
     this.aimOrbit();
     this.placeHighlight(this.hl, dong, line, this.state.floor);
     this.emit();
   }
 
+  /** 단지 화면의 배경을 바꾼다. 실제 단지는 풍경 데이터가 있으면 근사 풍경, 없으면 빈 화면 */
+  setBackdrop(b: SiteData | 'demo' | 'empty') {
+    const kind = typeof b === 'string' ? b : 'site';
+    if (this.state.mode !== 'ext' || this.state.busy) return;
+    if (this.state.backdrop === kind && (typeof b === 'string' || this.site?.data === b)) return;
+    if (typeof b !== 'string' && this.site?.data !== b) {
+      if (this.site) this.dropSite(this.site);
+      this.site = buildSurroundings(b);
+      this.S.add(this.site.group);
+    }
+    this.state.backdrop = kind;
+    this.sunCache = null;
+    if (this.solar) this.state.tod = todAt(this.solar.altitude);
+    this.siteDong = null;
+    this.ext.group.visible = this.hl.visible = kind === 'demo';
+    this.hv.visible = false;
+    this.cb.onHover(null);
+    if (this.site) this.site.group.visible = kind === 'site';
+    const fog = this.S.fog as THREE.Fog;
+    [fog.near, fog.far] = kind === 'site' ? [900, 7500] : [260, 1350];
+    Object.assign(this.orb, kind === 'site' ? { th: 0.5, ph: 0.5, r: 430 } : { th: 0.62, ph: 0.34, r: 250 });
+    this.aimOrbit();
+    this.orbT.copy(this.orbGoal);
+    this.applyTod();
+    this.emit();
+  }
+
+  /** 실제 단지에서 고른 동·층을 강조하고 카메라를 맞춘다 */
+  focusSite(dong: string | null, floor: number | null) {
+    if (this.state.backdrop !== 'site' || !this.site) return;
+    this.site.focus(dong, floor);
+    if (this.siteDong !== dong) this.orb.r = dong ? 260 : 430;
+    this.siteDong = dong;
+    this.aimOrbit();
+  }
+
+  /** 실제 단지의 위도·경도와 날짜·시각으로 계산한 태양 위치. 가상 단지면 null */
+  get solar(): (SunPosition & { rise: number; set: number }) | null {
+    if (this.state.backdrop !== 'site' || !this.site) return null;
+    const { lat, lon } = this.site.data.origin;
+    const { time } = this.state;
+    if (this.sunCache?.time !== time) this.sunCache = { time, v: { ...sunPosition(lat, lon, sunDate(time)), ...sunRiseSet(lat, lon, time.day) } };
+    return this.sunCache.v;
+  }
+
+  /** 햇빛 날짜·시각 바꾸기 (실제 단지) */
+  setTime(t: Partial<SunTime>) {
+    this.state.time = { ...this.state.time, ...t };
+    const s = this.solar;
+    if (s) this.state.tod = todAt(s.altitude);
+    this.applyTod();
+    this.emit();
+  }
+
+  /** 시간대. 실제 단지에선 그 날짜의 대표 시각으로 옮긴다 */
   setTod(k: TodKey) {
+    const s = this.solar;
+    if (s) return this.setTime({ min: k === 'day' ? 14 * 60 : k === 'dusk' ? s.set - 25 : 21 * 60 + 30 });
     this.state.tod = k;
     this.applyTod();
     this.emit();
   }
 
   zoom(k: number) {
-    if (this.state.mode === 'ext') this.orb.r = clamp(this.orb.r * k, 45, 650);
+    if (this.state.mode === 'ext') this.orb.r = clamp(this.orb.r * k, 45, this.state.backdrop === 'site' ? 1100 : 650);
     else {
       this.cam.fov = clamp(this.cam.fov * k, 32, 80);
       this.cam.updateProjectionMatrix();
@@ -163,7 +231,7 @@ export class Engine {
 
   /** 단지 → 세대: 창 앞까지 날아간 뒤 페이드로 실내 진입 */
   enter() {
-    if (this.state.mode !== 'ext' || this.state.busy) return;
+    if (this.state.mode !== 'ext' || this.state.busy || this.state.backdrop !== 'demo') return;
     this.setBusy(true);
     this.flying = true;
     this.hv.visible = false;
@@ -193,8 +261,8 @@ export class Engine {
     });
   }
 
-  /** 실제 단지 세대: 평면 JSON으로 빈 세대를 만들어 바로 들어간다 */
-  async enterPlan(plan: PlanJSON, view: Omit<PlanView, 'id' | 'name'>, floor: number, spot = '거실') {
+  /** 실제 단지 세대: 평면 JSON으로 빈 세대를 만들어 실제 동·라인 자리에 놓고 들어간다 */
+  async enterPlan(plan: PlanJSON, view: Omit<PlanView, 'id' | 'name' | 'azimuth'>, floor: number, at: { dong: string; line: string }, spotName = '거실') {
     if (this.state.mode !== 'ext' || this.state.busy) return;
     this.setBusy(true);
     this.hv.visible = false;
@@ -203,15 +271,20 @@ export class Engine {
     if (this.unit) disposeUnit(this.unit);
     this.unit = buildPlanUnit(plan);
     this.planSpots = planSpots(plan);
-    this.state.plan = { id: plan.id, name: plan.name, ...view };
+    this.place = this.state.backdrop === 'site' ? (this.site?.place(at.dong, at.line) ?? null) : null;
+    this.state.plan = { id: plan.id, name: plan.name, azimuth: this.place?.azimuth, ...view };
     this.state.floor = clamp(floor, 1, view.maxFloor);
+    // 세대 로컬의 주 창 방향(+z)을 실제 방위각으로 돌린다
+    this.unit.group.rotation.y = this.place ? Math.PI - (this.place.azimuth * Math.PI) / 180 : 0;
     this.unit.group.position.copy(this.planOrigin());
     this.S.add(this.unit.group);
+    this.site?.focus(null, null);
+    this.site?.setInside(this.place ? at.dong : null);
     this.state.mode = 'int';
     this.applyTod();
     this.hl.visible = false;
-    const at = (n: string) => this.planSpots!.findIndex((x) => x.n === n);
-    this.state.spot = Math.max(0, at(spot) >= 0 ? at(spot) : at('거실'));
+    const find = (n: string) => this.planSpots!.findIndex((x) => x.n === n);
+    this.state.spot = Math.max(0, find(spotName) >= 0 ? find(spotName) : find('거실'));
     this.goSpot(this.state.spot, true);
     this.cam.fov = 68;
     this.cam.updateProjectionMatrix();
@@ -227,12 +300,14 @@ export class Engine {
     if (this.unit) disposeUnit(this.unit);
     this.unit = null;
     this.planSpots = null;
+    this.place = null;
+    this.site?.setInside(null);
     this.state.plan = null;
     this.cam.fov = 45;
     this.cam.updateProjectionMatrix();
     this.aimOrbit();
     this.orbT.copy(this.orbGoal);
-    this.hl.visible = true;
+    this.hl.visible = this.state.backdrop === 'demo';
     this.placeHighlight(this.hl, this.state.dong, this.state.line, this.state.floor);
     this.emit();
     await this.cb.fade(false);
@@ -246,8 +321,9 @@ export class Engine {
     this.state.spot = (i + spots.length) % spots.length;
     const s = spots[this.state.spot];
     const o = this.unit.group.position;
-    const tx = o.x + s.x, ty = o.y + EYE, tz = o.z + s.z;
-    const yaw = Math.atan2(-(s.lx - s.x), -(s.lz - s.z));
+    const [tx, tz] = this.toWorld(s.x, s.z);
+    const ty = o.y + EYE;
+    const yaw = Math.atan2(-(s.lx - s.x), -(s.lz - s.z)) + this.unit.group.rotation.y;
     const pitch = s.p ?? 0;
     if (instant) Object.assign(this.look, { x: tx, y: ty, z: tz, yaw, pitch });
     else {
@@ -305,8 +381,35 @@ export class Engine {
     return this.planSpots ?? LAYOUTS[this.unitType].spots;
   }
 
+  /** 평면 좌표 (0, 0)의 월드 위치: 세대 앞면 가운데를 동 앞면의 라인 자리에 맞춘다 */
   private planOrigin() {
-    return Engine.PLAN_SITE.clone().setY((this.state.floor - 1) * FH);
+    const y = (this.state.floor - 1) * FH;
+    const p = this.place;
+    if (!p || !this.unit) return new THREE.Vector3(0, y, 0);
+    const [w, d] = this.unit.size;
+    const front = new THREE.Vector3(w / 2, 0, d + OUTER).applyEuler(this.unit.group.rotation);
+    return new THREE.Vector3(p.x - front.x, y, p.z - front.z);
+  }
+
+  /** 세대 로컬 (x, z) → 월드 */
+  private toWorld(x: number, z: number): [number, number] {
+    const { position: o, rotation } = this.unit!.group;
+    const c = Math.cos(rotation.y);
+    const s = Math.sin(rotation.y);
+    return [o.x + x * c + z * s, o.z - x * s + z * c];
+  }
+
+  private dropSite(s: Surroundings) {
+    this.S.remove(s.group);
+    s.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.Sprite)) return;
+      o.geometry.dispose();
+      for (const m of [o.material].flat() as THREE.MeshLambertMaterial[]) {
+        m.map?.dispose();
+        m.emissiveMap?.dispose();
+        m.dispose();
+      }
+    });
   }
 
   private unitOrigin(dong = this.state.dong, line = this.state.line, floor = this.state.floor) {
@@ -323,6 +426,10 @@ export class Engine {
   }
 
   private aimOrbit() {
+    if (this.state.backdrop !== 'demo') {
+      this.orbGoal.copy(this.site && this.siteDong ? this.site.center(this.siteDong) : new THREE.Vector3(0, 20, -40));
+      return;
+    }
     const d = DONGS[this.state.dong];
     this.orbGoal.set(d.x, clamp((this.state.floor - 1) * FH, 12, 55), d.z);
   }
@@ -358,7 +465,8 @@ export class Engine {
   }
 
   private applyTod() {
-    const p = TOD[this.state.tod];
+    const s = this.solar;
+    const p = (this.light = s ? presetAt(s.altitude) : TOD[this.state.tod]);
     this.skyU.top.value.setHex(p.top);
     this.skyU.bot.value.setHex(p.bot);
     (this.S.fog as THREE.Fog).color.setHex(p.fog);
@@ -372,6 +480,7 @@ export class Engine {
     this.R.toneMappingExposure = p.exposure;
     this.ext.facadeMats.forEach((m) => (m.emissiveIntensity = p.windowGlow));
     this.ext.cityMat.emissiveIntensity = p.windowGlow * 0.9;
+    this.site?.setGlow(p.windowGlow);
     this.unit?.lights.forEach((l) => (l.intensity = p.lamp));
     const m = getMaterials();
     m.ceil.emissiveIntensity = p.ceilingGlow;
@@ -382,20 +491,26 @@ export class Engine {
 
   /** 그림자 카메라: 실내에선 세대 주변만 좁게, 단지에선 넓게 */
   private updateSun() {
-    const p = TOD[this.state.tod];
+    const p = this.light;
     const inside = this.state.mode === 'int' && this.unit;
-    const dir = new THREE.Vector3(...p.sunPos).normalize();
+    const solar = this.solar;
+    const dir = solar && solar.altitude > -1 ? new THREE.Vector3(...sunVector(solar)) : new THREE.Vector3(...p.sunPos).normalize();
+    const mid = inside ? this.toWorld(this.unit!.size[0] / 2, this.unit!.size[1] / 2) : [0, 0];
     const c = inside
-      ? this.unit!.group.position.clone().add(new THREE.Vector3(this.unit!.size[0] / 2, 1, this.unit!.size[1] / 2))
+      ? new THREE.Vector3(mid[0], this.unit!.group.position.y + 1, mid[1])
       : new THREE.Vector3(this.orbT.x, 0, this.orbT.z);
-    const e = inside ? 9 : 170;
-    const far = inside ? 90 : 700;
+    // 실제 단지에선 앞 동이 가리는 햇빛까지 나오도록 멀리서부터 비춘다
+    const site = this.state.backdrop === 'site';
+    const e = inside ? 9 : site ? 330 : 170;
+    const far = inside ? (site ? 1300 : 90) : site ? 1500 : 700;
     this.sun.target.position.copy(c);
     this.sun.position.copy(c).addScaledVector(dir, far * 0.6);
     const sc = this.sun.shadow.camera;
-    if (sc.right !== e) {
+    if (sc.right !== e || sc.far !== far * 1.4) {
       Object.assign(sc, { left: -e, right: e, top: e, bottom: -e, near: 1, far: far * 1.4 });
       sc.updateProjectionMatrix();
+      // bias는 그림자 깊이 범위에 대한 비율이라 범위가 길면 줄인다
+      this.sun.shadow.bias = inside && site ? -0.00003 : -0.0003;
     }
     // 실내에 있을 땐 자기 동 박스가 햇빛을 막지 않도록
     this.ext.buildings.forEach((b, i) => (b.castShadow = !(inside && !this.state.plan && i === this.state.dong)));
@@ -438,7 +553,10 @@ export class Engine {
       cam.position.set(this.look.x, this.look.y, this.look.z);
       cam.rotation.set(this.look.pitch, this.look.yaw, 0, 'YXZ');
       const o = this.unit.group.position;
-      this.cb.onLook(this.look.x - o.x, this.look.z - o.z, this.look.yaw);
+      const r = this.unit.group.rotation.y;
+      const dx = this.look.x - o.x;
+      const dz = this.look.z - o.z;
+      this.cb.onLook(dx * Math.cos(r) - dz * Math.sin(r), dx * Math.sin(r) + dz * Math.cos(r), this.look.yaw - r);
     }
     this.updateSun();
     this.sky.position.copy(cam.position);
@@ -447,10 +565,21 @@ export class Engine {
 
   /* ---------- 입력 ---------- */
 
-  private hitUnit(e: PointerEvent) {
+  private aimRay(e: PointerEvent) {
     const r = this.canvas.getBoundingClientRect();
     this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(this.ndc, this.cam);
+  }
+
+  private hitDong(e: PointerEvent): string | null {
+    if (!this.site) return null;
+    this.aimRay(e);
+    const h = this.ray.intersectObjects([...this.site.dongs.values()], false)[0];
+    return h ? (h.object.userData.dong as string) : null;
+  }
+
+  private hitUnit(e: PointerEvent) {
+    this.aimRay(e);
     const h = this.ray.intersectObjects(this.ext.buildings, false)[0];
     if (!h) return null;
     const dong = h.object.userData.dong as number;
@@ -493,6 +622,10 @@ export class Engine {
         return;
       }
       if (this.state.mode !== 'ext' || this.flying || e.pointerType === 'touch') return;
+      if (this.state.backdrop !== 'demo') {
+        const d = this.state.backdrop === 'site' ? this.hitDong(e) : null;
+        return this.cb.onHover(d ? { label: `${d}동`, x: e.clientX, y: e.clientY } : null);
+      }
       const h = this.hitUnit(e);
       if (!h) return hideHover();
       this.placeHighlight(this.hv, h.dong, h.line, h.floor);
@@ -501,7 +634,9 @@ export class Engine {
     });
     on('pointerup', (e) => {
       if (this.drag && this.drag.moved < 6 && this.state.mode === 'ext' && !this.flying) {
-        const h = this.hitUnit(e);
+        const site = this.state.backdrop === 'site' && !this.state.busy ? this.hitDong(e) : null;
+        if (site) this.cb.onPickDong?.(site);
+        const h = this.state.backdrop === 'demo' ? this.hitUnit(e) : null;
         if (h) this.select(h.dong, h.line, h.floor);
       }
       this.drag = null;

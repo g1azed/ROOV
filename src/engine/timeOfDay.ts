@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { TodKey } from './config';
 
 export interface TodPreset {
@@ -9,7 +10,7 @@ export interface TodPreset {
   fog: number;
   sun: number;
   sunIntensity: number;
-  /** 태양 방향 (단지 기준 벡터) */
+  /** 빛 방향 (가상 단지, 그리고 해가 진 뒤의 달빛) */
   sunPos: [number, number, number];
   hemiSky: number;
   hemiGround: number;
@@ -44,3 +45,27 @@ export const TOD: Record<TodKey, TodPreset> = {
     windowGlow: 1.1, lamp: 4.7, ceilingGlow: 0.1, env: 0.18, exposure: 1.15,
   },
 };
+
+/** 태양 고도(°)에 맞는 시간대 이름 */
+export const todAt = (altitude: number): TodKey => (altitude > 9 ? 'day' : altitude > -4 ? 'dusk' : 'night');
+
+const COLORS = ['top', 'bot', 'gnd', 'fog', 'sun', 'hemiSky', 'hemiGround'] as const;
+const NUMBERS = ['sunIntensity', 'hemiIntensity', 'windowGlow', 'lamp', 'ceilingGlow', 'env', 'exposure'] as const;
+
+function mix(a: TodPreset, b: TodPreset, k: number): TodPreset {
+  const r = { ...a };
+  const c = new THREE.Color();
+  const d = new THREE.Color();
+  for (const key of COLORS) r[key] = c.setHex(a[key]).lerp(d.setHex(b[key]), k).getHex();
+  for (const key of NUMBERS) r[key] = a[key] + (b[key] - a[key]) * k;
+  return r;
+}
+
+/** 태양 고도에 따라 낮·노을·밤 프리셋을 잇는다. 해가 지면 햇빛을 끄고 달빛으로 바꾼다 */
+export function presetAt(altitude: number): TodPreset {
+  const k = (lo: number, hi: number) => Math.min(1, Math.max(0, (altitude - lo) / (hi - lo)));
+  if (altitude >= 4) return mix(TOD.dusk, TOD.day, k(4, 18));
+  const p = mix(TOD.night, TOD.dusk, k(-10, 1));
+  if (altitude > -1) return { ...p, sun: TOD.dusk.sun, sunIntensity: TOD.dusk.sunIntensity * k(-1, 3) };
+  return { ...p, sun: TOD.night.sun, sunIntensity: TOD.night.sunIntensity * (1 - k(-8, -2)) };
+}

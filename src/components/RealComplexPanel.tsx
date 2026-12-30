@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import type { ComplexData } from '../data/complexes';
-import { pyeong } from '../engine/config';
+import { pyeong, type ViewState } from '../engine/config';
 import { navigate, type ComplexRoute } from '../router';
 
 interface Props {
   data: ComplexData;
   route: ComplexRoute;
   busy: boolean;
+  backdrop: ViewState['backdrop'];
   /** 이 호의 평면 JSON (개발 서버 전용). 없으면 3D 세대 준비 중 */
   planPath?: string;
   planErr: string | null;
@@ -15,7 +16,7 @@ interface Props {
 const dongNo = (id: string) => id.replace('동', '');
 
 /** 실제 단지: 공공데이터 기반 동·호 선택과 세대 정보. 고른 동·호는 주소가 기억한다. */
-export function RealComplexPanel({ data, route, busy, planPath, planErr }: Props) {
+export function RealComplexPanel({ data, route, busy, backdrop, planPath, planErr }: Props) {
   const dong = route.dong ? data.dongs.find((d) => dongNo(d.id) === route.dong) : undefined;
   const ho = route.ho ?? null;
   // 층(내림차순) × 라인 격자
@@ -129,7 +130,8 @@ export function RealComplexPanel({ data, route, busy, planPath, planErr }: Props
       {planErr && <p className="note">평면을 불러오지 못했습니다 ({planErr})</p>}
 
       <p className="note">
-        출처: {data.sources.map((s) => s.label).join(', ')} · {data.collectedAt} 수집. 뒤의 3D 화면은 가상 데모 단지입니다.
+        출처: {data.sources.map((s) => s.label).join(', ')} · {data.collectedAt} 수집.
+        {backdrop === 'site' && ' 3D는 실제 건물 윤곽과 층수로 만든 근사 배치이며 외관·색·창·나무는 실제와 다릅니다.'}
       </p>
     </section>
   );

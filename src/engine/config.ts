@@ -1,3 +1,5 @@
+import type { SunTime } from './solar';
+
 // 단지·세대 기본 데이터. 실제 단지로 바꿀 때 이 파일과 interior/layouts.ts를 교체하면 된다.
 export const FH = 2.9; // 층고(m)
 export const FL = 25; // 층수
@@ -51,6 +53,10 @@ export interface ViewState {
   busy: boolean;
   /** 실제 평면으로 들어가 있을 때 (없으면 가상 단지 세대) */
   plan: PlanView | null;
+  /** 뒤 배경: 가상 단지 / 실제 단지 근사 풍경 / 풍경 데이터 없음 */
+  backdrop: 'demo' | 'site' | 'empty';
+  /** 실제 단지의 햇빛 날짜·시각 (가상 단지는 tod만 쓴다) */
+  time: SunTime;
 }
 
 export interface PlanView {
@@ -59,6 +65,8 @@ export interface PlanView {
   /** 화면 제목 (예: 1705동 1202호) */
   label: string;
   maxFloor: number;
+  /** 주 창이 바라보는 방위각 (북 = 0°). 자리를 모르면 없음 */
+  azimuth?: number;
 }
 
 export interface ViewScore {

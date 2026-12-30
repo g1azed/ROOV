@@ -12,7 +12,7 @@
 - Vite + React 19 + TypeScript (strict)
 - three.js r187 (React Three Fiber 아님. 3D는 명령형 엔진, React는 UI 담당)
 - 지오메트리·텍스처는 코드(절차적)나 Blender 스크립트로 만드는 것이 기본. 외부 에셋은 CC0 등 웹 배포 허용 라이선스만, 출처는 `asset-pipeline/LICENSES.md`. GLB는 `public/models/`에 두고 `manifest.json`에 등록, 로더는 `engine/models.ts`(실패하면 절차적 가구로 대체)
-- 실데이터(공공 API) 수집: `scripts/data/units-by-type.mjs`(건축물대장 → `data/raw/`) → `export-complex.mjs`(→ `public/data/complexes/<id>.json`) (Node 22 내장 fetch, 키는 `.env`). 백엔드·DB 형태는 **1단계 시작 전에 결정** (후보: 정적 JSON 일 배치 / 서버리스 / DB)
+- 실데이터(공공 API) 수집: `scripts/data/units-by-type.mjs`(건축물대장 → `data/raw/`) → `export-complex.mjs`(→ `public/data/complexes/<id>.json`) (Node 22 내장 fetch, 키는 `.env`). 주변 건물·도로·지형은 `site-context.mjs <id>`(브이월드·OSM·지형 타일 → `asset-pipeline/private/<id>/site/`, 개발 서버 전용). 백엔드·DB 형태는 **1단계 시작 전에 결정** (후보: 정적 JSON 일 배치 / 서버리스 / DB)
 - **저장소는 GitHub 공개.** 커밋 = 배포로 본다. 원본 평면도와 평면도 기반 산출물은 gitignore된 `asset-pipeline/input/`, `asset-pipeline/private/`에만
 - Node 22 필요 (package.json `volta` 필드로 22.23.2 고정). Vite 8·rolldown이 Node ^20.19 / >=22.12를 요구하고, 그보다 낮으면 npm이 rolldown 네이티브 바이너리(선택적 의존성)를 건너뛰어 빌드가 깨진다
 
@@ -32,13 +32,15 @@ src/
   main.tsx, App.tsx        # 엔진 생성/해제, 오버레이(툴팁·페이드·힌트·줌)
   data/complexes.ts        # 단지 목록(실제·데모)과 실제 단지 데이터 로더 (public/data/complexes/<id>.json)
   components/              # React UI. 엔진 상태(ViewState)를 받아 그리고, 조작은 engine 메서드 호출
-    Panel(단지 선택) / RealComplexPanel(실제 단지 동·호) / PlanInteriorPanel·PlanFloorPlan(실제 평면 실내) / ExteriorPanel / InteriorPanel / FloorPlan / Segmented
+    Panel(단지 선택) / RealComplexPanel(실제 단지 동·호) / PlanInteriorPanel·PlanFloorPlan(실제 평면 실내) / SunPanel(날짜·시각) / ExteriorPanel / InteriorPanel / FloorPlan / Segmented
   engine/                  # React를 모르는 순수 TS
     Engine.ts              # 렌더러·카메라·루프·입력·전환. 공개 API: select, enter, exit, goSpot, changeFloor, setTod, zoom, scores
     config.ts              # 단지 데이터(동 위치, 라인 타입, 치수)와 공용 타입
     exterior.ts            # 단지 외관: 동·발코니 슬래브·도시·나무·차·강·산
     analysis.ts            # 레이캐스트 조망 분석 (전면 개방도, 강 조망)
-    timeOfDay.ts           # 낮/노을/밤 조명 프리셋
+    surroundings.ts        # 실제 단지·주변 근사 풍경 (site-context.json). 세대 자리·방위도 여기서
+    solar.ts               # 위도·경도·시각 → 태양 방위각·고도
+    timeOfDay.ts           # 낮/노을/밤 조명 프리셋 (실제 단지는 solar 시각으로 태양 위치 계산)
     textures.ts, canvas.ts # 절차적 캔버스 텍스처
     geometry.ts            # rgeo(라운드 박스) 등 배치 헬퍼
     materials.ts           # 재질 팩토리 (std는 환경맵 세기 일괄 조절용으로 등록됨)

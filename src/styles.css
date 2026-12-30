@@ -58,10 +58,16 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .room{font-size:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .room b{font-size:16px}
 .note{font-size:12px;color:var(--sub);margin:4px 0 0}
+.sun{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.sun label{display:grid;grid-template-columns:auto minmax(0,1fr) 5.2em;gap:10px;align-items:center;min-height:36px;font-size:13px;color:var(--sub)}
+.sun input{width:100%;accent-color:var(--acc)}
+.sun output{text-align:right;color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
 #tip{position:fixed;left:0;top:0;pointer-events:none;background:#15181c;color:#fff;font-size:13px;padding:6px 10px;border-radius:8px;opacity:0;z-index:3;white-space:nowrap;transition:opacity .12s}
 #hint{position:fixed;right:76px;bottom:16px;background:var(--panel);border:1px solid var(--line);padding:8px 14px;border-radius:999px;font-size:13px;color:var(--sub);z-index:2}
 .zoom{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:6px;z-index:2}
 .zoom button{width:44px;height:44px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:20px;line-height:1}
+.siteBadge{position:fixed;right:16px;top:16px;display:flex;flex-direction:column;gap:2px;background:var(--panel);border:1px solid var(--line);padding:8px 12px;border-radius:12px;font-size:12px;color:var(--sub);z-index:2;pointer-events:none}
+.siteBadge b{font-size:13px;color:var(--ink)}
 #fade{position:fixed;inset:0;background:#0b0d10;opacity:0;pointer-events:none;transition:opacity .35s;z-index:4}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:5;font-size:15px;color:var(--sub)}
 [hidden]{display:none!important}
@@ -69,6 +75,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
  #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:50vh;padding:16px;border-radius:16px}
  #hint{left:12px;right:auto;top:12px;bottom:auto;font-size:12px}
  .zoom{top:12px;bottom:auto;right:12px}
+ .siteBadge{left:12px;right:68px;top:56px;padding:6px 10px;font-size:11px}
  .brand{font-size:20px}
 }
 @media(prefers-reduced-motion:reduce){#fade{transition:none}}

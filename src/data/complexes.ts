@@ -1,6 +1,8 @@
 // 단지 목록. 실제 단지 데이터는 scripts/data/export-complex.mjs가 public/data/complexes/<id>.json으로 내보낸다.
 // 평면도에서 나온 값은 여기에 넣지 않는다 (이용 허락 전, docs/mvp-plan.md 6장).
 
+import type { SiteData } from '../engine/surroundings';
+
 export interface ComplexEntry {
   id: string;
   name: string;
@@ -37,6 +39,8 @@ export interface ComplexData {
     id: string;
     lines: string[];
     maxFloor: number;
+    /** 원본 평면과 좌우가 반대인 라인 (타입 이름 → 라인). 없으면 확인 전이거나 반전 없음 */
+    mirror?: Record<string, string[]>;
     /** [호, 층, types 인덱스] */
     units: [string, number, number][];
   }[];
@@ -65,8 +69,33 @@ export function loadComplex(c: ComplexEntry): Promise<ComplexData> {
  * 평면도 이용 허락 전이라 개발 서버에서만 읽는다. 프로덕션 빌드에선 빈 객체가 되어 경로도 번들에 남지 않는다.
  */
 export const DEV_PLANS: Record<string, Record<string, string>> = import.meta.env.DEV
-  ? { 'wirye-a1-5': { '84A': '/asset-pipeline/private/wirye-a1-5/plans/wirye-a1-5-84a.json' } }
+  ? {
+      'wirye-a1-5': Object.fromEntries(
+        ['66A', '75A', '84A'].map((t) => [t, `/asset-pipeline/private/wirye-a1-5/plans/wirye-a1-5-${t.toLowerCase()}.json`]),
+      ),
+    }
   : {};
+
+/** 실제 단지·주변 근사 풍경 (site-context.mjs 출력). 브이월드 이용 조건 확인 전이라 개발 서버에서만 읽는다 */
+const DEV_SITES: Record<string, string> = import.meta.env.DEV
+  ? { 'wirye-a1-5': '/asset-pipeline/private/wirye-a1-5/site/site-context.json' }
+  : {};
+
+const sites = new Map<string, Promise<SiteData | null>>();
+
+/** 풍경 데이터가 없으면 null (화면은 "단지 배치 준비 중") */
+export function loadSite(id: string): Promise<SiteData | null> {
+  const path = DEV_SITES[id];
+  if (!path) return Promise.resolve(null);
+  let p = sites.get(id);
+  if (!p) {
+    p = fetch(path)
+      .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? (r.json() as Promise<SiteData>) : null))
+      .catch(() => null);
+    sites.set(id, p);
+  }
+  return p;
+}
 
 export async function loadPlan(path: string) {
   const r = await fetch(path);

@@ -97,6 +97,10 @@ roomId 예: `entrance`, `living`, `kitchen`, `bed1`, `bed2`, `bath1`, `balcony`,
 ```
 - 좌표는 세대 로컬 (x, z) 평면, 단위 m (1장 규칙: 원점 = 로컬 북서 모서리, z가 클수록 주 창 쪽)
 - 실제 평면도에서 만든 JSON은 원본에서 읽은 치수를 그대로 쓰고, 추정한 값은 `"estimated": true`를 붙인다. GLB로 넘기기 전에 사람이 검수한다.
+- **예외: 두꺼운 외벽** (사용자 승인 2026-12-30). 원본의 외벽이 `wallThickness`보다 두꺼우면 치수선 대신 **도면의 벽 안쪽 면에서 `wallThickness` / 2 바깥**에 선을 둔다. 방 안쪽 크기를 실제와 맞추기 위해서다.
+  - 발코니와 맞닿은 두꺼운 벽은 방 쪽 면에 맞춘다 (발코니는 그만큼 커진다). 내벽은 치수선(벽체 중심선)을 그대로 쓴다.
+  - 옮긴 선이 있는 방에는 `"estimated": true`를 붙이고, 원본 치수(mm)는 `printedDims`에 남긴다.
+- `reviewStatus`: `"pending"`(검수 전) / `"approved"`(사람 검수 완료, `reviewedAt`에 날짜). `approved`만 GLB로 넘긴다.
 
 ## 7. manifest (`public/models/manifest.json`)
 
