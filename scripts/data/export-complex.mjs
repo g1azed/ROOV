@@ -5,8 +5,9 @@
 // 공개 데이터(건축물대장)와 공고의 타입명·세대수만 담는다. 평면도에서 나온 값은 넣지 않는다.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('../..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const id = process.argv[2];
 const c = JSON.parse(readFileSync(join(ROOT, 'data/complexes.json'), 'utf8'))[id];
 if (!c) throw new Error(`data/complexes.json에 '${id}'가 없습니다`);

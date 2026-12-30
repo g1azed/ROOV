@@ -70,6 +70,11 @@ export const DEV_PLANS: Record<string, Record<string, string>> = import.meta.env
 
 export async function loadPlan(path: string) {
   const r = await fetch(path);
+  // 파일이 없으면 Vite가 404 대신 index.html을 돌려준다 (SPA 폴백)
+  const isJson = (r.headers.get('content-type') ?? '').includes('json');
+  if (r.status === 404 || (r.ok && !isJson)) {
+    throw new Error(`평면 파일이 없습니다. ${path.replace(/^\//, '')} 에 넣어 주세요 (gitignore라 clone에는 포함되지 않음)`);
+  }
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return (await r.json()) as import('../engine/interior/plan').PlanJSON;
 }

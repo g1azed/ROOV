@@ -9,8 +9,9 @@
 //       표준출력에 타입(전용면적)별 세대수.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('../..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ENDPOINT = 'https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo';
 const PAGE = 100;
 
@@ -20,6 +21,20 @@ function loadEnv() {
   for (const line of readFileSync(p, 'utf8').split('\n')) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+
+// 건축HUB는 가끔 503(시간 초과)이나 본문이 빈 200을 준다. 이런 일시 오류만 잠깐 쉬고 다시 시도한다.
+async function fetchRetry(url, tries = 5) {
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+      const text = await res.text();
+      if ((res.status < 500 && text.trim()) || i >= tries) return { res, text };
+    } catch (e) {
+      if (i >= tries) throw e;
+    }
+    await new Promise((r) => setTimeout(r, 1000 * i));
   }
 }
 
@@ -35,8 +50,7 @@ async function fetchPage(key, c, pageNo) {
     pageNo: String(pageNo),
     _type: 'json',
   });
-  const res = await fetch(`${ENDPOINT}?${q}`);
-  const text = await res.text();
+  const { res, text } = await fetchRetry(`${ENDPOINT}?${q}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
   let body;
   try {
